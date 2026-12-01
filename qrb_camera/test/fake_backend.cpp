@@ -10,11 +10,15 @@
 //   FAKE_CAMERA_<UPPER>_DEVICES  comma-separated camera ids          (default FAKE_DEVICES)
 //   FAKE_CAMERA_<UPPER>_OPEN     ok | null | throw                   (default ok)
 //   FAKE_CAMERA_<UPPER>_INIT     ok | fail                           (default ok)
-//   FAKE_CAMERA_<UPPER>_START    ok | fail                           (default ok)
+//   FAKE_CAMERA_<UPPER>_START    ok | fail | throw                   (default ok)
+//   FAKE_CAMERA_<UPPER>_ERROR    off | on (report an error after the first frame)
+//   FAKE_CAMERA_<UPPER>_STOP     ok | fail | throw                   (default ok)
+//   FAKE_CAMERA_<UPPER>_REMOVE   ok | throw  (remove_listener)       (default ok)
 // start_camera() delivers one frame to the listeners synchronously.
 
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -63,10 +67,27 @@ public:
 
   void remove_listener(qrb_camera::ICameraListener * listener) override
   {
+    if (knob("REMOVE", "ok") == "throw") {
+      record("remove_listener throw");
+      throw std::runtime_error("fake: remove_listener threw");
+    }
+    record("remove_listener");
     listeners_.erase(std::remove(listeners_.begin(), listeners_.end(), listener), listeners_.end());
   }
 
-  void set_param(std::vector<qrb_camera::CameraParam> & param) override { param_ = param; }
+  void set_param(std::vector<qrb_camera::CameraParam> & param) override
+  {
+    param_ = param;
+    if (!param_.empty()) {
+      const auto & p = param_[0];
+      record("param serial=" + p.serial_number + " heap=" + p.dma_heap +
+             " buffers=" + std::to_string(p.buffer_count) +
+             " accel=" + std::to_string(p.realsense.enable_accel));
+      for (const auto & stream : p.track_params) {
+        record("stream " + stream.name + " source=" + stream.source);
+      }
+    }
+  }
 
   bool init() override
   {
@@ -76,7 +97,11 @@ public:
 
   int start_camera() override
   {
-    if (knob("START", "ok") != "ok") {
+    const std::string mode = knob("START", "ok");
+    if (mode == "throw") {
+      throw std::runtime_error("fake: start threw");
+    }
+    if (mode != "ok") {
       return -1;
     }
     is_working_ = true;
@@ -95,12 +120,32 @@ public:
     }
     for (auto * listener : listeners_) {
       listener->on_preview_frame(&frame);
+      listener->on_motion(qrb_camera::CameraMotion{});
+      listener->on_pose(qrb_camera::CameraPose{});
+      listener->on_frame_metadata(qrb_camera::CameraMetadata{});
+      listener->on_device_info(qrb_camera::CameraDeviceInfo{});
+      listener->on_pointcloud(qrb_camera::CameraPointCloud{});
+    }
+    if (knob("ERROR", "off") == "on") {
+      is_working_ = false;  // worker errors may clear this before teardown is complete
+      for (auto * listener : listeners_) {
+        listener->on_error();
+      }
     }
     return 0;
   }
 
   int stop_camera() override
   {
+    const std::string mode = knob("STOP", "ok");
+    if (mode == "throw") {
+      record("stop " + std::to_string(camera_id_) + " throw");
+      throw std::runtime_error("fake: stop threw");
+    }
+    if (mode != "ok") {
+      record("stop " + std::to_string(camera_id_) + " fail");
+      return -1;  // still working
+    }
     is_working_ = false;
     record("stop " + std::to_string(camera_id_));
     return 0;
@@ -158,9 +203,36 @@ public:
     if (mode == "null") {
       return nullptr;
     }
-    return std::make_unique<Device>(static_cast<uint32_t>(std::stoul(device.id)));
+    uint32_t id = 0;  // opaque ids need not encode the device's internal numeric handle
+    if (!device.id.empty() && device.id.find_first_not_of("0123456789") == std::string::npos) {
+      const auto numeric = std::stoull(device.id);
+      if (numeric > std::numeric_limits<uint32_t>::max()) {
+        throw std::out_of_range("fake: numeric id too large");
+      }
+      id = static_cast<uint32_t>(numeric);
+    }
+    record("open " + device.id);
+    return std::make_unique<Device>(id);
   }
 };
 }  // namespace fake_camera
 
+#ifdef FAKE_INTERFACE_MAJOR
+// Advertise an old domain contract; rejection must happen before invoking its factory.
+PLUGIN_REGISTER_CLASS(fake_camera::FAKE_CLASS, qrb_camera::ICameraBackend)
+namespace
+{
+struct OldInterfaceRecord
+{
+  OldInterfaceRecord()
+  {
+    plugin_discovery::detail::record_backend(this, "qrb_camera::ICameraBackend",
+        "fake_camera::" PLUGIN_DISCOVERY_STR_(FAKE_CLASS), FAKE_INTERFACE_MAJOR, 0,
+        PLUGIN_DISCOVERY_ABI_TAG);
+  }
+};
+OldInterfaceRecord old_interface_record;
+}
+#else
 PLUGIN_DISCOVERY_REGISTER_BACKEND(fake_camera::FAKE_CLASS, qrb_camera::ICameraBackend)
+#endif
