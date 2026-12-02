@@ -2,6 +2,7 @@
 """Opt-in RealSense ROS/DDS check. Inspect pixels in memory; never save images."""
 import argparse
 import collections
+import json
 import math
 import os
 from pathlib import Path
@@ -37,7 +38,7 @@ def main():
     import rclpy
     from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy
     from sensor_msgs.msg import Image, CameraInfo
-    from std_msgs.msg import Float64
+    from std_msgs.msg import Float64, String
 
     rclpy.init()
     try:
@@ -51,6 +52,7 @@ def main():
             infos = [collections.OrderedDict(), collections.OrderedDict()]
             models = ['', '']
             scales = []
+            device_infos = []
             subscriptions = []
 
             def match(index, stamp):
@@ -132,6 +134,8 @@ def main():
                                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
                             late_scale = node.create_subscription(Float64, '/cam0_depth_depth_scale',
                                                                   lambda msg: scales.append(msg.data), qos)
+                            subscriptions.append(node.create_subscription(
+                                String, '/cam0_device_info', lambda msg: device_infos.append(msg.data), qos))
                         if time.monotonic() >= next_sample:
                             children = Path(f'/proc/{launch.pid}/task/{launch.pid}/children').read_text().split()
                             for child in children:
@@ -144,8 +148,13 @@ def main():
                             next_sample += 5
                     check(all(n > 30 for n in counts) and all(n > 20 for n in matches),
                           'insufficient images or matching CameraInfo headers')
-                    check(scales and all(abs(v - 0.0001) < 1e-10 for v in scales),
-                          'late-join depth scale missing or incorrect')
+                    # The expected scale is the device's own SDK depth_scale (device_info), not a constant:
+                    # D405 reports 0.0001 m per unit and D435I 0.001. Same tolerance as the C++ data test.
+                    check(device_infos, 'device_info (SDK depth_scale) missing')
+                    sdk_scale = json.loads(device_infos[-1])['depth_scale']
+                    check(math.isfinite(sdk_scale) and sdk_scale > 0, 'device_info depth_scale invalid')
+                    check(scales and all(abs(v - sdk_scale) <= 1e-4 * sdk_scale for v in scales),
+                          f'late-join depth scale {scales} != SDK depth_scale {sdk_scale}')
                     check(all(pixels_checked), 'pixels were not inspected')
                     for index, stream in enumerate(('color', 'depth')):
                         span = (stamps[index][-1] - stamps[index][0]) / 1e9
@@ -154,7 +163,8 @@ def main():
                         print(f'cycle={cycle + 1} {stream} received={counts[index]} info_matches={matches[index]} '
                               f'observed_hz={rate:.3f} timestamp_gaps_over_50ms={gaps} '
                               f'pixel_samples={pixels_checked[index]} distortion={models[index]}', flush=True)
-                    print(f'cycle={cycle + 1} late_scale={scales} resource_samples={samples}', flush=True)
+                    print(f'cycle={cycle + 1} late_scale={scales} sdk_depth_scale={sdk_scale} '
+                          f'resource_samples={samples}', flush=True)
                 finally:
                     if launch.poll() is None:
                         os.killpg(launch.pid, signal.SIGINT)
