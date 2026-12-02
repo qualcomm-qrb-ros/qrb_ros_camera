@@ -889,6 +889,13 @@ private:
       held_hashes_[item.first] = cloud_hash(*item.second);
       check(held_hashes_[item.first] == cloud_hash(*other), "consumer hashes diverged");
     }
+    // The standard copy of a retained stamp can arrive after its adapted copies; wait for one before comparing.
+    spin_until([&] {
+      for (const auto & item : held_hashes_) {
+        if (std_hash_.count(item.first)) { return true; }
+      }
+      return false;
+    }, 10s, what + ": standard copy of a retained cloud");
     // Standard copies of the same clouds carry identical bytes (at least one must have been seen).
     std::size_t compared = 0;
     for (const auto & item : held_hashes_) {
