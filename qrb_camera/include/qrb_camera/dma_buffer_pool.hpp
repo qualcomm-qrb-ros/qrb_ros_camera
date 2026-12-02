@@ -36,8 +36,11 @@ public:
     Buffer & operator=(const Buffer &) = delete;
 
     // Copies active rows and zeros all destination padding under CPU WRITE sync.
-    void copy_rows(const void * source, std::size_t source_size,
-        std::size_t source_stride, std::size_t row_bytes, uint32_t height,
+    void copy_rows(const void * source,
+        std::size_t source_size,
+        std::size_t source_stride,
+        std::size_t row_bytes,
+        uint32_t height,
         std::size_t destination_stride);
 
     // Runs `writer(data, used)` under CPU WRITE sync; bytes beyond `used` are zeroed.

@@ -6,25 +6,24 @@
 // SDK-free helpers of the stable qrb_camera core. The DMA pool state, its lease control
 // blocks and the intrinsics owners are created and destroyed by core code, so frames a
 // consumer still holds stay valid after this plugin is unloaded.
-#include "qrb_camera/dma_buffer_pool.hpp"
-#include "qrb_camera/frame_ownership.hpp"
-#include "qrb_camera/realsense_support.hpp"
-
-#include <librealsense2/rs.hpp>
-
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <cmath>
+#include <condition_variable>
 #include <deque>
 #include <iostream>
+#include <librealsense2/rs.hpp>
 #include <map>
 #include <mutex>
 #include <set>
 #include <stdexcept>
 #include <thread>
 #include <utility>
+
+#include "qrb_camera/dma_buffer_pool.hpp"
+#include "qrb_camera/frame_ownership.hpp"
+#include "qrb_camera/realsense_support.hpp"
 
 namespace qrb_camera
 {
@@ -35,14 +34,19 @@ using namespace realsense;
 int64_t system_now()
 {
   return std::chrono::duration_cast<std::chrono::nanoseconds>(
-      std::chrono::system_clock::now().time_since_epoch()).count();
+      std::chrono::system_clock::now().time_since_epoch())
+      .count();
 }
 int64_t steady_now()
 {
   return std::chrono::duration_cast<std::chrono::nanoseconds>(
-      std::chrono::steady_clock::now().time_since_epoch()).count();
+      std::chrono::steady_clock::now().time_since_epoch())
+      .count();
 }
-void log(const std::string & message) { std::cerr << "[RealSense] " << message << std::endl; }
+void log(const std::string & message)
+{
+  std::cerr << "[RealSense] " << message << std::endl;
+}
 
 // --------------------------------------------------------------- SDK <-> names
 bool source_to_sdk(const std::string & source, rs2_stream & stream, int & index)
@@ -53,7 +57,9 @@ bool source_to_sdk(const std::string & source, rs2_stream & stream, int & index)
       {"fisheye1", {RS2_STREAM_FISHEYE, 1}}, {"fisheye2", {RS2_STREAM_FISHEYE, 2}},
       {"confidence", {RS2_STREAM_CONFIDENCE, 0}}};
   auto found = table.find(source);
-  if (found == table.end()) { return false; }
+  if (found == table.end()) {
+    return false;
+  }
   stream = found->second.first;
   index = found->second.second;
   return true;
@@ -62,15 +68,24 @@ bool source_to_sdk(const std::string & source, rs2_stream & stream, int & index)
 std::string source_from_sdk(rs2_stream stream, int index)
 {
   switch (stream) {
-    case RS2_STREAM_COLOR: return index == 0 ? "color" : "";
-    case RS2_STREAM_DEPTH: return index == 0 ? "depth" : "";
-    case RS2_STREAM_INFRARED: return index == 1 ? "infrared1" : (index == 2 ? "infrared2" : "");
-    case RS2_STREAM_FISHEYE: return index == 1 ? "fisheye1" : (index == 2 ? "fisheye2" : "");
-    case RS2_STREAM_CONFIDENCE: return index == 0 ? "confidence" : "";
-    case RS2_STREAM_ACCEL: return index == 0 ? "accel" : "";
-    case RS2_STREAM_GYRO: return index == 0 ? "gyro" : "";
-    case RS2_STREAM_POSE: return index == 0 ? "pose" : "";
-    default: return "";
+    case RS2_STREAM_COLOR:
+      return index == 0 ? "color" : "";
+    case RS2_STREAM_DEPTH:
+      return index == 0 ? "depth" : "";
+    case RS2_STREAM_INFRARED:
+      return index == 1 ? "infrared1" : (index == 2 ? "infrared2" : "");
+    case RS2_STREAM_FISHEYE:
+      return index == 1 ? "fisheye1" : (index == 2 ? "fisheye2" : "");
+    case RS2_STREAM_CONFIDENCE:
+      return index == 0 ? "confidence" : "";
+    case RS2_STREAM_ACCEL:
+      return index == 0 ? "accel" : "";
+    case RS2_STREAM_GYRO:
+      return index == 0 ? "gyro" : "";
+    case RS2_STREAM_POSE:
+      return index == 0 ? "pose" : "";
+    default:
+      return "";
   }
 }
 
@@ -80,33 +95,46 @@ std::string source_from_sdk(rs2_stream stream, int index)
 std::string encoding_from_sdk(const std::string & source, rs2_format format)
 {
   switch (format) {
-    case RS2_FORMAT_RGB8: return source == "color" ? "rgb8" : "";
-    case RS2_FORMAT_BGR8: return source == "color" ? "bgr8" : "";
-    case RS2_FORMAT_Z16: return source == "depth" ? "16UC1" : "";
+    case RS2_FORMAT_RGB8:
+      return source == "color" ? "rgb8" : "";
+    case RS2_FORMAT_BGR8:
+      return source == "color" ? "bgr8" : "";
+    case RS2_FORMAT_Z16:
+      return source == "depth" ? "16UC1" : "";
     case RS2_FORMAT_Y8:
       return (source == "infrared1" || source == "infrared2" || source == "fisheye1" ||
-                 source == "fisheye2") ? "mono8" : "";
+                 source == "fisheye2") ?
+                 "mono8" :
+                 "";
     case RS2_FORMAT_RAW8:
-      return (source == "fisheye1" || source == "fisheye2" || source == "confidence") ?
-          "mono8" : "";
+      return (source == "fisheye1" || source == "fisheye2" || source == "confidence") ? "mono8" :
+                                                                                        "";
     case RS2_FORMAT_Y16:
       return (source == "infrared1" || source == "infrared2") ? "mono16" : "";
-    default: return "";
+    default:
+      return "";
   }
 }
 
 unsigned int format_bpp(const std::string & format)
 {
-  if (format == "mono8") { return 1; }
-  if (format == "rgb8" || format == "bgr8") { return 3; }
+  if (format == "mono8") {
+    return 1;
+  }
+  if (format == "rgb8" || format == "bgr8") {
+    return 3;
+  }
   return 2;
 }
 
 std::string info_or_empty(const rs2::device & device, rs2_camera_info info)
 {
   try {
-    if (device.supports(info)) { return device.get_info(info); }
-  } catch (const std::exception &) {}
+    if (device.supports(info)) {
+      return device.get_info(info);
+    }
+  } catch (const std::exception &) {
+  }
   return {};
 }
 
@@ -122,7 +150,8 @@ DeviceDesc describe_device(const rs2::device & device)
   return desc;
 }
 
-ProfileDesc describe_profile(const std::string & sensor, const rs2::stream_profile & profile,
+ProfileDesc describe_profile(const std::string & sensor,
+    const rs2::stream_profile & profile,
     int sensor_index = -1)
 {
   ProfileDesc desc;
@@ -137,7 +166,7 @@ ProfileDesc describe_profile(const std::string & sensor, const rs2::stream_profi
   desc.source = source_from_sdk(profile.stream_type(), profile.stream_index());
   if (desc.source.empty()) {
     desc.source = std::string("sdk:") + rs2_stream_to_string(profile.stream_type()) + "/" +
-        std::to_string(profile.stream_index());
+                  std::to_string(profile.stream_index());
   }
   if (auto video = profile.as<rs2::video_stream_profile>()) {
     desc.width = static_cast<uint32_t>(video.width());
@@ -155,8 +184,11 @@ std::vector<ProfileDesc> discover_profiles(const rs2::device & device)
   for (auto && sensor : device.query_sensors()) {
     std::string name;
     try {
-      if (sensor.supports(RS2_CAMERA_INFO_NAME)) { name = sensor.get_info(RS2_CAMERA_INFO_NAME); }
-    } catch (const std::exception &) {}
+      if (sensor.supports(RS2_CAMERA_INFO_NAME)) {
+        name = sensor.get_info(RS2_CAMERA_INFO_NAME);
+      }
+    } catch (const std::exception &) {
+    }
     for (auto && profile : sensor.get_stream_profiles()) {
       result.push_back(describe_profile(name, profile, sensor_index));
     }
@@ -167,7 +199,8 @@ std::vector<ProfileDesc> discover_profiles(const rs2::device & device)
 
 // Filled as a plain value here; the shared owner is created by the core (make_intrinsics),
 // never by a make_shared<> instantiated in this plugin.
-std::shared_ptr<const CameraIntrinsicParam> camera_intrinsics(const rs2::video_stream_profile & profile)
+std::shared_ptr<const CameraIntrinsicParam> camera_intrinsics(
+    const rs2::video_stream_profile & profile)
 {
   auto sdk = profile.get_intrinsics();
   CameraIntrinsicParam value{};
@@ -216,14 +249,21 @@ template <class T>
 class BoundedQueue
 {
 public:
-  enum class Result { Item, Timeout, Closed };
+  enum class Result
+  {
+    Item,
+    Timeout,
+    Closed
+  };
   explicit BoundedQueue(std::size_t capacity) : capacity_(capacity) {}
   // Never blocks; returns false (and counts a drop) when full or closed.
   bool push(T && value)
   {
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      if (closed_) { return false; }
+      if (closed_) {
+        return false;
+      }
       if (items_.size() >= capacity_) {
         ++dropped_;
         return false;
@@ -237,8 +277,12 @@ public:
   {
     std::unique_lock<std::mutex> lock(mutex_);
     condition_.wait_for(lock, timeout, [this] { return closed_ || !items_.empty(); });
-    if (closed_) { return Result::Closed; }
-    if (items_.empty()) { return Result::Timeout; }
+    if (closed_) {
+      return Result::Closed;
+    }
+    if (items_.empty()) {
+      return Result::Timeout;
+    }
     out = std::move(items_.front());
     items_.pop_front();
     return Result::Item;
@@ -351,8 +395,9 @@ private:
 };
 
 // Enumerates every metadata ID the frame supports (unreadable values are skipped).
-CameraMetadata collect_metadata(
-    const std::string & name, const rs2::frame & frame, const CameraDataStamp & stamp)
+CameraMetadata collect_metadata(const std::string & name,
+    const rs2::frame & frame,
+    const CameraDataStamp & stamp)
 {
   CameraMetadata metadata;
   metadata.stamp = stamp;
@@ -361,10 +406,11 @@ CameraMetadata collect_metadata(
     const auto id = static_cast<rs2_frame_metadata_value>(i);
     try {
       if (frame.supports_frame_metadata(id)) {
-        metadata.values.emplace_back(rs2_frame_metadata_to_string(id),
-            static_cast<int64_t>(frame.get_frame_metadata(id)));
+        metadata.values.emplace_back(
+            rs2_frame_metadata_to_string(id), static_cast<int64_t>(frame.get_frame_metadata(id)));
       }
-    } catch (const std::exception &) {}
+    } catch (const std::exception &) {
+    }
   }
   return metadata;
 }
@@ -482,7 +528,9 @@ struct Runtime
 
   void fail(const std::string & message)
   {
-    if (failed.exchange(true)) { return; }
+    if (failed.exchange(true)) {
+      return;
+    }
     accepting.store(false, std::memory_order_release);  // stop feeding queues after a failure
     {
       std::lock_guard<std::mutex> lock(error_mutex);
@@ -499,7 +547,9 @@ struct Runtime
       fail("no RealSense data for 5 seconds");
     }
     if (failed.load() && !error_reported.exchange(true)) {
-      if (working_flag) { working_flag->store(false); }
+      if (working_flag) {
+        working_flag->store(false);
+      }
       hub->dispatch([](ICameraListener * l) { l->on_error(); });
     }
   }
@@ -516,7 +566,9 @@ struct Runtime
   void push_motion(const rs2::motion_frame & motion, int64_t arrival)
   {
     const auto type = motion.get_profile().stream_type();
-    if (type != RS2_STREAM_ACCEL && type != RS2_STREAM_GYRO) { return; }
+    if (type != RS2_STREAM_ACCEL && type != RS2_STREAM_GYRO) {
+      return;
+    }
     MotionItem item;
     CameraMotion & out = item.data;
     out.source = type == RS2_STREAM_ACCEL ? "accel" : "gyro";
@@ -569,7 +621,9 @@ struct Runtime
       item.metadata = collect_metadata("pose", frame, out.stamp);
       item.has_metadata = true;
     }
-    if (!pose_queue.push(std::move(item))) { note_drop("pose queue", pose_queue.dropped()); }
+    if (!pose_queue.push(std::move(item))) {
+      note_drop("pose queue", pose_queue.dropped());
+    }
   }
 
   // Entry point of the pipeline callback. The pipeline aggregator forwards motion and pose
@@ -578,7 +632,9 @@ struct Runtime
   void on_sdk_frame(const rs2::frame & frame) noexcept
   {
     try {
-      if (!accepting.load(std::memory_order_acquire)) { return; }
+      if (!accepting.load(std::memory_order_acquire)) {
+        return;
+      }
       const int64_t arrival = system_now();
       last_activity.store(steady_now());
       if (rs2::frameset set = frame.as<rs2::frameset>()) {
@@ -609,7 +665,9 @@ struct Runtime
     for (;;) {
       T item;
       auto result = queue.pop(item, std::chrono::milliseconds(100));
-      if (result == BoundedQueue<T>::Result::Closed) { break; }
+      if (result == BoundedQueue<T>::Result::Closed) {
+        break;
+      }
       if (result == BoundedQueue<T>::Result::Item && !failed.load()) {
         try {
           (this->*handler)(item);
@@ -636,11 +694,19 @@ struct Runtime
     }
   }
 
-  void emit_image(const std::string & name, const std::string & coordinate,
-      const std::string & format, const ImageLayout & layout, unsigned int bpp,
-      uint32_t width, uint32_t height, DmaBufferPool & pool, std::atomic<uint64_t> & dropped,
-      const std::shared_ptr<const CameraIntrinsicParam> & intrinsics, double depth_scale,
-      const rs2::video_frame & video, const CameraDataStamp & stamp)
+  void emit_image(const std::string & name,
+      const std::string & coordinate,
+      const std::string & format,
+      const ImageLayout & layout,
+      unsigned int bpp,
+      uint32_t width,
+      uint32_t height,
+      DmaBufferPool & pool,
+      std::atomic<uint64_t> & dropped,
+      const std::shared_ptr<const CameraIntrinsicParam> & intrinsics,
+      double depth_scale,
+      const rs2::video_frame & video,
+      const CameraDataStamp & stamp)
   {
     if (static_cast<unsigned int>(video.get_bytes_per_pixel()) != bpp ||
         video.get_width() != static_cast<int>(width) ||
@@ -675,13 +741,16 @@ struct Runtime
     hub->dispatch([&](ICameraListener * l) { l->on_owned_frame(frame); });
   }
 
-  void emit_metadata(const std::string & name, const rs2::frame & frame, const CameraDataStamp & stamp)
+  void emit_metadata(const std::string & name,
+      const rs2::frame & frame,
+      const CameraDataStamp & stamp)
   {
     auto metadata = collect_metadata(name, frame, stamp);
     hub->dispatch([&](ICameraListener * l) { l->on_frame_metadata(metadata); });
   }
 
-  void emit_derived(DerivedStream & stream, const rs2::video_frame & video,
+  void emit_derived(DerivedStream & stream,
+      const rs2::video_frame & video,
       const CameraDataStamp & source_stamp)
   {
     CameraDataStamp stamp = source_stamp;
@@ -691,11 +760,15 @@ struct Runtime
         stream.depth_scale, video, stamp);
   }
 
-  void emit_pointcloud(const rs2::frameset & set, const rs2::video_frame & depth_frame,
-      const CameraDataStamp & depth_stamp, bool color_fresh)
+  void emit_pointcloud(const rs2::frameset & set,
+      const rs2::video_frame & depth_frame,
+      const CameraDataStamp & depth_stamp,
+      bool color_fresh)
   {
     const auto & options = config.realsense;
-    if (cloud_counter++ % options.pointcloud_every_n != 0) { return; }
+    if (cloud_counter++ % options.pointcloud_every_n != 0) {
+      return;
+    }
     const bool colored = options.pointcloud_color;
     rs2::frame color_any;
     if (colored) {
@@ -724,7 +797,9 @@ struct Runtime
       note_drop("pointcloud pool full, count", ++cloud_dropped);
       return;
     }
-    if (colored) { cloud->map_to(color_frame); }
+    if (colored) {
+      cloud->map_to(color_frame);
+    }
     rs2::points points = cloud->calculate(depth_frame);
     const std::size_t count = static_cast<std::size_t>(depth->param.width) * depth->param.height;
     if (depth_frame.get_width() != static_cast<int>(depth->param.width) ||
@@ -747,8 +822,8 @@ struct Runtime
       texture.size = color_frame.get_data_size();
     }
     const auto * vertices = reinterpret_cast<const float *>(points.get_vertices());
-    const auto * uv = colored ? reinterpret_cast<const float *>(points.get_texture_coordinates())
-                              : nullptr;
+    const auto * uv =
+        colored ? reinterpret_cast<const float *>(points.get_texture_coordinates()) : nullptr;
     buffer->write_cpu(cloud_layout.size, [&](uint8_t * out, std::size_t size) {
       pack_point_cloud(out, size, vertices, uv, count, colored ? &texture : nullptr);
     });
@@ -772,7 +847,9 @@ struct Runtime
     std::vector<rs2::video_frame> originals;
     if (set) {
       for (auto && frame : set) {
-        if (rs2::video_frame video = frame.as<rs2::video_frame>()) { originals.push_back(video); }
+        if (rs2::video_frame video = frame.as<rs2::video_frame>()) {
+          originals.push_back(video);
+        }
       }
     } else if (rs2::video_frame video = item.frame.as<rs2::video_frame>()) {
       originals.push_back(video);
@@ -784,7 +861,9 @@ struct Runtime
     for (auto & video : originals) {
       auto profile = video.get_profile();
       auto found = by_sdk.find({profile.stream_type(), profile.stream_index()});
-      if (found == by_sdk.end()) { continue; }
+      if (found == by_sdk.end()) {
+        continue;
+      }
       auto & stream = *found->second;
       present.insert(&stream);
       CameraDataStamp stamp;
@@ -799,14 +878,23 @@ struct Runtime
       }
       stream.last = MemberIdentity{true, stamp.frame_number, stamp.timestamp};
       fresh.insert(&stream);
-      if (config.realsense.publish_metadata) { emit_metadata(stream.param.name, video, stamp); }
+      if (config.realsense.publish_metadata) {
+        emit_metadata(stream.param.name, video, stamp);
+      }
       emit_image(stream.param.name, "", stream.param.format, stream.layout, stream.bpp,
-          stream.param.width, stream.param.height, *stream.pool, stream.dropped,
-          stream.intrinsics, stream.param.source == "depth" ? depth_scale : 0.0, video, stamp);
-      if (&stream == depth) { depth_frame = video; depth_stamp = stamp; }
-      if (&stream == color) { color_stamp = stamp; }
+          stream.param.width, stream.param.height, *stream.pool, stream.dropped, stream.intrinsics,
+          stream.param.source == "depth" ? depth_scale : 0.0, video, stamp);
+      if (&stream == depth) {
+        depth_frame = video;
+        depth_stamp = stamp;
+      }
+      if (&stream == color) {
+        color_stamp = stamp;
+      }
     }
-    if (!set) { return; }
+    if (!set) {
+      return;
+    }
 
     // Alignment is judged by the stream it transforms (depth for align_to=color, color for
     // align_to=depth). The reference stream only has to be part of this frameset.
@@ -819,18 +907,28 @@ struct Runtime
         const rs2_stream wanted = to_depth ? RS2_STREAM_COLOR : RS2_STREAM_DEPTH;
         for (auto && frame : aligned_set) {
           auto profile = frame.get_profile();
-          if (profile.stream_type() != wanted) { continue; }
+          if (profile.stream_type() != wanted) {
+            continue;
+          }
           rs2::video_frame video = frame.as<rs2::video_frame>();
-          if (video) { emit_derived(*aligned, video, to_depth ? color_stamp : depth_stamp); }
+          if (video) {
+            emit_derived(*aligned, video, to_depth ? color_stamp : depth_stamp);
+          }
           break;
         }
       }
     }
     if (filtered && depth_frame) {
       rs2::frame current = depth_frame;
-      if (spatial) { current = spatial->process(current); }
-      if (temporal) { current = temporal->process(current); }
-      if (hole) { current = hole->process(current); }
+      if (spatial) {
+        current = spatial->process(current);
+      }
+      if (temporal) {
+        current = temporal->process(current);
+      }
+      if (hole) {
+        current = hole->process(current);
+      }
       if (rs2::video_frame video = current.as<rs2::video_frame>()) {
         emit_derived(*filtered, video, depth_stamp);
       }
@@ -855,8 +953,9 @@ struct RealSenseCamera::Impl
 };
 
 RealSenseCamera::RealSenseCamera(uint32_t camera_id, std::string serial_number)
-: ICameraDevice(camera_id), serial_number_(std::move(serial_number)),
-  impl_(std::make_unique<Impl>())
+  : ICameraDevice(camera_id)
+  , serial_number_(std::move(serial_number))
+  , impl_(std::make_unique<Impl>())
 {
   if (serial_number_.empty()) {
     throw std::invalid_argument("RealSense device needs a serial number");
@@ -864,16 +963,26 @@ RealSenseCamera::RealSenseCamera(uint32_t camera_id, std::string serial_number)
 }
 // Always stops the SDK callbacks, closes the queues and joins the workers, also after a
 // worker failure already cleared working().
-RealSenseCamera::~RealSenseCamera() { stop_camera(); }
+RealSenseCamera::~RealSenseCamera()
+{
+  stop_camera();
+}
 
 // The normalized time domain of every timestamp this device reports: SYSTEM/GLOBAL_TIME
 // frames are system-epoch already, HARDWARE_CLOCK frames are anchored to it per sensor.
-int64_t RealSenseCamera::now_ns() const { return system_now(); }
+int64_t RealSenseCamera::now_ns() const
+{
+  return system_now();
+}
 
 void RealSenseCamera::set_param(std::vector<CameraParam> & params)
 {
-  if (working()) { throw std::logic_error("cannot configure running RealSense camera"); }
-  if (params.size() != 1) { throw std::invalid_argument("RealSense requires one camera config"); }
+  if (working()) {
+    throw std::logic_error("cannot configure running RealSense camera");
+  }
+  if (params.size() != 1) {
+    throw std::invalid_argument("RealSense requires one camera config");
+  }
   impl_->config = params.front();
 }
 
@@ -883,10 +992,12 @@ bool RealSenseCamera::init()
     // The device identity is pinned by open(); a configured serial may only confirm it.
     if (!impl_->config.serial_number.empty() && impl_->config.serial_number != serial_number_) {
       throw std::invalid_argument("serial_number " + impl_->config.serial_number +
-          " does not match the opened RealSense device " + serial_number_);
+                                  " does not match the opened RealSense device " + serial_number_);
     }
     const auto error = validate_options(impl_->config);
-    if (!error.empty()) { throw std::invalid_argument(error); }
+    if (!error.empty()) {
+      throw std::invalid_argument(error);
+    }
     for (const auto & param : impl_->config.track_params) {
       image_layout(param.width, param.height, param.format);
     }
@@ -905,17 +1016,22 @@ rs2::device select_device(const rs2::context & context, const std::string & seri
 {
   auto devices = context.query_devices();
   for (auto && device : devices) {
-    if (info_or_empty(device, RS2_CAMERA_INFO_SERIAL_NUMBER) == serial_number) { return device; }
+    if (info_or_empty(device, RS2_CAMERA_INFO_SERIAL_NUMBER) == serial_number) {
+      return device;
+    }
   }
   throw std::runtime_error("RealSense device with serial " + serial_number +
-      " not found (disconnected, or check USB permissions)");
+                           " not found (disconnected, or check USB permissions)");
 }
 
-const ProfileDesc * resolve_motion_profile(
-    const std::vector<ProfileDesc> & profiles, const std::string & source, uint32_t fps)
+const ProfileDesc * resolve_motion_profile(const std::vector<ProfileDesc> & profiles,
+    const std::string & source,
+    uint32_t fps)
 {
   for (const auto & p : profiles) {
-    if (p.source == source && (fps == 0 || p.fps == fps)) { return &p; }
+    if (p.source == source && (fps == 0 || p.fps == fps)) {
+      return &p;
+    }
   }
   return nullptr;
 }
@@ -923,11 +1039,19 @@ const ProfileDesc * resolve_motion_profile(
 
 int RealSenseCamera::start_camera()
 {
-  if (tls_in_worker) { return -1; }
+  if (tls_in_worker) {
+    return -1;
+  }
   std::lock_guard<std::mutex> lifecycle(impl_->lifecycle_mutex);
-  if (working()) { return -1; }
-  if (impl_->runtime || impl_->pipeline) { teardown(); }
-  if (!init()) { return -1; }
+  if (working()) {
+    return -1;
+  }
+  if (impl_->runtime || impl_->pipeline) {
+    teardown();
+  }
+  if (!init()) {
+    return -1;
+  }
   try {
     const auto & request = impl_->config;
     const auto & options = request.realsense;
@@ -945,7 +1069,9 @@ int RealSenseCamera::start_camera()
     const auto profiles = discover_profiles(device);
     // Fail on any requested combination the device does not advertise.
     const auto mismatch = validate_against_profiles(request, profiles);
-    if (!mismatch.empty()) { throw std::invalid_argument(mismatch); }
+    if (!mismatch.empty()) {
+      throw std::invalid_argument(mismatch);
+    }
 
     rs2::config config;
     config.enable_device(device_desc.serial_number);
@@ -958,13 +1084,20 @@ int RealSenseCamera::start_camera()
       config.enable_stream(stream, index, param.width, param.height,
           static_cast<rs2_format>(profile->sdk_format_id), param.frame_rate);
     }
-    const struct { bool enabled; const char * source; uint32_t fps; rs2_stream stream; } motion[] = {
-        {options.enable_accel, "accel", options.accel_fps, RS2_STREAM_ACCEL},
+    const struct
+    {
+      bool enabled;
+      const char * source;
+      uint32_t fps;
+      rs2_stream stream;
+    } motion[] = {{options.enable_accel, "accel", options.accel_fps, RS2_STREAM_ACCEL},
         {options.enable_gyro, "gyro", options.gyro_fps, RS2_STREAM_GYRO},
         {options.enable_pose, "pose", options.pose_fps, RS2_STREAM_POSE}};
     std::size_t expected_streams = request.track_params.size();
     for (const auto & m : motion) {
-      if (!m.enabled) { continue; }
+      if (!m.enabled) {
+        continue;
+      }
       const auto * profile = resolve_motion_profile(profiles, m.source, m.fps);
       config.enable_stream(m.stream, profile->sdk_stream_index, 0, 0,
           static_cast<rs2_format>(profile->sdk_format_id), static_cast<int>(m.fps));
@@ -980,9 +1113,8 @@ int RealSenseCamera::start_camera()
     impl_->runtime = runtime;
     // Callback mode: motion/pose samples are delivered one by one. wait/poll_for_frames
     // would expose only the aggregator "last set" and silently decimate IMU data.
-    auto selected = impl_->pipeline->start(config, [runtime](const rs2::frame & frame) {
-      runtime->on_sdk_frame(frame);
-    });
+    auto selected = impl_->pipeline->start(
+        config, [runtime](const rs2::frame & frame) { runtime->on_sdk_frame(frame); });
     impl_->started = true;
 
     // ---- verify the SDK selected exactly what was requested
@@ -999,14 +1131,16 @@ int RealSenseCamera::start_camera()
       const auto * wanted = resolve_video_profile(param, profiles);
       bool found = false;
       for (const auto & profile : streams) {
-        if (profile.stream_type() != stream || profile.stream_index() != index) { continue; }
+        if (profile.stream_type() != stream || profile.stream_index() != index) {
+          continue;
+        }
         auto video = profile.as<rs2::video_stream_profile>();
         if (!video || video.width() != static_cast<int>(param.width) ||
             video.height() != static_cast<int>(param.height) ||
             video.fps() != static_cast<int>(param.frame_rate) ||
             static_cast<int>(video.format()) != wanted->sdk_format_id) {
-          throw std::runtime_error("SDK selected a different profile than requested for " +
-              param.name);
+          throw std::runtime_error(
+              "SDK selected a different profile than requested for " + param.name);
         }
         auto image = std::make_unique<ImageStream>();
         image->param = param;
@@ -1021,26 +1155,38 @@ int RealSenseCamera::start_camera()
           // Missing intrinsics are reported as absent; the frame is still published.
           log("intrinsics unavailable for " + param.name + ": " + error.what());
         }
-        image->pool = std::make_unique<DmaBufferPool>(request.dma_heap, image->layout.size,
-            request.buffer_count);
+        image->pool = std::make_unique<DmaBufferPool>(
+            request.dma_heap, image->layout.size, request.buffer_count);
         runtime->by_sdk[{stream, index}] = image.get();
-        if (param.source == "depth") { runtime->depth = image.get(); }
-        if (param.source == "color") { runtime->color = image.get(); }
+        if (param.source == "depth") {
+          runtime->depth = image.get();
+        }
+        if (param.source == "color") {
+          runtime->color = image.get();
+        }
         selected_desc.push_back({param.name, image->profile});
         named_profiles.emplace_back(param.name, profile);
         runtime->images.push_back(std::move(image));
         found = true;
         break;
       }
-      if (!found) { throw std::runtime_error("SDK did not select stream " + param.name); }
+      if (!found) {
+        throw std::runtime_error("SDK did not select stream " + param.name);
+      }
     }
     std::vector<MotionIntrinsicsDesc> motion_intrinsics;
     for (const auto & m : motion) {
-      if (!m.enabled) { continue; }
+      if (!m.enabled) {
+        continue;
+      }
       bool found = false;
       for (const auto & profile : streams) {
-        if (profile.stream_type() != m.stream) { continue; }
-        if (m.fps != 0 && profile.fps() != static_cast<int>(m.fps)) { continue; }
+        if (profile.stream_type() != m.stream) {
+          continue;
+        }
+        if (m.fps != 0 && profile.fps() != static_cast<int>(m.fps)) {
+          continue;
+        }
         found = true;
         selected_desc.push_back({m.source, describe_profile("", profile)});
         named_profiles.emplace_back(m.source, profile);
@@ -1050,7 +1196,9 @@ int RealSenseCamera::start_camera()
             MotionIntrinsicsDesc desc;
             desc.name = m.source;
             for (int r = 0; r < 3; ++r) {
-              for (int c = 0; c < 4; ++c) { desc.data[r * 4 + c] = sdk.data[r][c]; }
+              for (int c = 0; c < 4; ++c) {
+                desc.data[r * 4 + c] = sdk.data[r][c];
+              }
               desc.noise_variances[r] = sdk.noise_variances[r];
               desc.bias_variances[r] = sdk.bias_variances[r];
             }
@@ -1061,7 +1209,9 @@ int RealSenseCamera::start_camera()
         }
         break;
       }
-      if (!found) { throw std::runtime_error(std::string("SDK did not select ") + m.source); }
+      if (!found) {
+        throw std::runtime_error(std::string("SDK did not select ") + m.source);
+      }
     }
 
     // ---- depth scale (query_sensors: first<depth_sensor>() throws without a depth sensor)
@@ -1092,8 +1242,8 @@ int RealSenseCamera::start_camera()
       derived->layout = image_layout(derived->width, derived->height, derived->format);
       derived->intrinsics = intrinsics_source.intrinsics;
       derived->depth_scale = scale;
-      derived->pool = std::make_unique<DmaBufferPool>(request.dma_heap, derived->layout.size,
-          request.buffer_count);
+      derived->pool = std::make_unique<DmaBufferPool>(
+          request.dma_heap, derived->layout.size, request.buffer_count);
       return derived;
     };
     if (!options.align_to.empty()) {
@@ -1103,29 +1253,38 @@ int RealSenseCamera::start_camera()
       runtime->aligned = make_derived(aligned_name(source.param.name, options.align_to),
           target.param.name, source, target, to_depth ? 0.0 : runtime->depth_scale);
       runtime->align = std::make_unique<rs2::align>(to_depth ? RS2_STREAM_DEPTH : RS2_STREAM_COLOR);
-      derived_desc.push_back({runtime->aligned->name, source.param.name, "aligned",
-          target.param.name});
+      derived_desc.push_back(
+          {runtime->aligned->name, source.param.name, "aligned", target.param.name});
     }
-    if (options.depth_spatial_filter || options.depth_temporal_filter || options.depth_hole_filling) {
+    if (options.depth_spatial_filter || options.depth_temporal_filter ||
+        options.depth_hole_filling) {
       runtime->filtered = make_derived(filtered_name(runtime->depth->param.name),
           runtime->depth->param.name, *runtime->depth, *runtime->depth, runtime->depth_scale);
-      if (options.depth_spatial_filter) { runtime->spatial = std::make_unique<rs2::spatial_filter>(); }
-      if (options.depth_temporal_filter) { runtime->temporal = std::make_unique<rs2::temporal_filter>(); }
-      if (options.depth_hole_filling) { runtime->hole = std::make_unique<rs2::hole_filling_filter>(); }
+      if (options.depth_spatial_filter) {
+        runtime->spatial = std::make_unique<rs2::spatial_filter>();
+      }
+      if (options.depth_temporal_filter) {
+        runtime->temporal = std::make_unique<rs2::temporal_filter>();
+      }
+      if (options.depth_hole_filling) {
+        runtime->hole = std::make_unique<rs2::hole_filling_filter>();
+      }
       derived_desc.push_back({runtime->filtered->name, runtime->depth->param.name, "filtered",
           runtime->depth->param.name});
     }
     if (options.enable_pointcloud) {
       for (const auto & image : runtime->images) {
-        if (image->param.name == options.pointcloud_depth_stream) { runtime->depth = image.get(); }
+        if (image->param.name == options.pointcloud_depth_stream) {
+          runtime->depth = image.get();
+        }
         if (options.pointcloud_color && image->param.name == options.pointcloud_color_stream) {
           runtime->cloud_color = image.get();
         }
       }
-      runtime->cloud_layout = pointcloud_layout(runtime->depth->param.width,
-          runtime->depth->param.height, options.pointcloud_color);
-      runtime->cloud_pool = std::make_unique<DmaBufferPool>(request.dma_heap,
-          runtime->cloud_layout.pool_size, options.pointcloud_buffer_count);
+      runtime->cloud_layout = pointcloud_layout(
+          runtime->depth->param.width, runtime->depth->param.height, options.pointcloud_color);
+      runtime->cloud_pool = std::make_unique<DmaBufferPool>(
+          request.dma_heap, runtime->cloud_layout.pool_size, options.pointcloud_buffer_count);
       runtime->cloud = std::make_unique<rs2::pointcloud>();
       // SDK occlusion removal can zero valid depth vertices when mapped to color.
       // Keep XYZ geometry identical to raw depth for both XYZ and XYZRGB output.
@@ -1136,14 +1295,20 @@ int RealSenseCamera::start_camera()
     CameraDeviceInfo info;
     for (const auto & from : named_profiles) {
       for (const auto & to : named_profiles) {
-        if (from.first == to.first) { continue; }
+        if (from.first == to.first) {
+          continue;
+        }
         try {
           auto sdk = from.second.get_extrinsics_to(to.second);
           CameraCalibration calibration;
           calibration.from_stream = from.first;
           calibration.to_stream = to.first;
-          for (int i = 0; i < 9; ++i) { calibration.rotation[i] = sdk.rotation[i]; }
-          for (int i = 0; i < 3; ++i) { calibration.translation[i] = sdk.translation[i]; }
+          for (int i = 0; i < 9; ++i) {
+            calibration.rotation[i] = sdk.rotation[i];
+          }
+          for (int i = 0; i < 3; ++i) {
+            calibration.translation[i] = sdk.translation[i];
+          }
           info.extrinsics.push_back(calibration);
         } catch (const std::exception & error) {
           log("extrinsics " + from.first + "->" + to.first + " unavailable: " + error.what());
@@ -1199,11 +1364,14 @@ void RealSenseCamera::teardown()
   is_working_ = false;
   auto runtime = impl_->runtime;
   // 1. Stop accepting: late SDK callbacks return immediately.
-  if (runtime) { runtime->accepting.store(false, std::memory_order_release); }
+  if (runtime) {
+    runtime->accepting.store(false, std::memory_order_release);
+  }
   // 2. Stop the SDK so no new callbacks are issued. Callbacks never block (queues drop).
   if (impl_->pipeline && impl_->started) {
-    try { impl_->pipeline->stop(); }
-    catch (const std::exception & error) {
+    try {
+      impl_->pipeline->stop();
+    } catch (const std::exception & error) {
       std::cerr << "[RealSense] stop: " << error.what() << std::endl;
     }
   }
@@ -1212,7 +1380,9 @@ void RealSenseCamera::teardown()
   if (runtime) {
     runtime->close_queues();
     for (auto & worker : runtime->workers) {
-      if (worker.joinable()) { worker.join(); }
+      if (worker.joinable()) {
+        worker.join();
+      }
     }
     runtime->workers.clear();
   }
@@ -1220,10 +1390,15 @@ void RealSenseCamera::teardown()
   impl_->pipeline.reset();
   impl_->runtime.reset();
 }
-void RealSenseCamera::add_listener(ICameraListener * listener) { impl_->hub->add(listener); }
+void RealSenseCamera::add_listener(ICameraListener * listener)
+{
+  impl_->hub->add(listener);
+}
 void RealSenseCamera::remove_listener(ICameraListener * listener)
 {
-  if (working()) { throw std::logic_error("stop RealSense before removing listeners"); }
+  if (working()) {
+    throw std::logic_error("stop RealSense before removing listeners");
+  }
   impl_->hub->remove(listener);
 }
 }  // namespace qrb_camera

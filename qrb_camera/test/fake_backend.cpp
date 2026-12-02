@@ -80,9 +80,8 @@ public:
     param_ = param;
     if (!param_.empty()) {
       const auto & p = param_[0];
-      record("param serial=" + p.serial_number + " heap=" + p.dma_heap +
-             " buffers=" + std::to_string(p.buffer_count) +
-             " accel=" + std::to_string(p.realsense.enable_accel));
+      record("param serial=" + p.serial_number + " heap=" + p.dma_heap + " buffers=" +
+             std::to_string(p.buffer_count) + " accel=" + std::to_string(p.realsense.enable_accel));
       for (const auto & stream : p.track_params) {
         record("stream " + stream.name + " source=" + stream.source);
       }
@@ -232,7 +231,7 @@ struct OldInterfaceRecord
   }
 };
 OldInterfaceRecord old_interface_record;
-}
+}  // namespace
 #else
 PLUGIN_DISCOVERY_REGISTER_BACKEND(fake_camera::FAKE_CLASS, qrb_camera::ICameraBackend)
 #endif

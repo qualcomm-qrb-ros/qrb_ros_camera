@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause-Clear
-#include "qrb_ros_camera/configure_parser.hpp"
-#include "qrb_ros_camera/frame_conversion.hpp"
-#include "qrb_camera/dma_buffer_pool.hpp"
-#include <tf2/LinearMath/Quaternion.h>
+#include <fcntl.h>
 #include <tf2/LinearMath/Matrix3x3.h>
+#include <tf2/LinearMath/Quaternion.h>
+#include <unistd.h>
 #include <yaml-cpp/yaml.h>
 
-#include <fcntl.h>
-#include <unistd.h>
 #include <algorithm>
 #include <chrono>
 #include <climits>
@@ -21,15 +18,26 @@
 #include <stdexcept>
 #include <thread>
 
+#include "qrb_camera/dma_buffer_pool.hpp"
+#include "qrb_ros_camera/configure_parser.hpp"
+#include "qrb_ros_camera/frame_conversion.hpp"
+
 using namespace qrb_ros::camera;
 using Image = qrb_ros::transport::type::Image;
 void check(bool ok, const char * message)
 {
-  if (!ok) { throw std::runtime_error(message); }
+  if (!ok) {
+    throw std::runtime_error(message);
+  }
 }
-template<class F> void rejected(F f)
+template <class F>
+void rejected(F f)
 {
-  try { f(); } catch (const std::invalid_argument &) { return; }
+  try {
+    f();
+  } catch (const std::invalid_argument &) {
+    return;
+  }
   throw std::runtime_error("invalid data accepted");
 }
 #ifndef QRB_ROS_CAMERA_CONFIG_DIR
@@ -43,11 +51,11 @@ void check_backend_selection()
   using Parser = qrb_ros::camera::ConfigureParser;
   const std::string yaml = std::string(QRB_ROS_CAMERA_CONFIG_DIR) + "/camera_info_imx577.yaml";
   auto node = [](const std::vector<rclcpp::Parameter> & overrides) {
-    return std::make_shared<rclcpp::Node>("backend_selection",
-        rclcpp::NodeOptions().parameter_overrides(overrides));
+    return std::make_shared<rclcpp::Node>(
+        "backend_selection", rclcpp::NodeOptions().parameter_overrides(overrides));
   };
-  const std::vector<rclcpp::Parameter> streams{{"stream_size", 2},
-      {"stream_name", std::vector<std::string>{"color", "depth"}}};
+  const std::vector<rclcpp::Parameter> streams{
+      {"stream_size", 2}, {"stream_name", std::vector<std::string>{"color", "depth"}}};
   auto with = [&](std::vector<rclcpp::Parameter> extra) {
     auto all = streams;
     all.insert(all.end(), extra.begin(), extra.end());
@@ -75,7 +83,7 @@ void check_backend_selection()
     auto n = node({{"camera_backend", "My_Vendor"}});
     Parser parser(n.get());
     check(parser.init_selection() && parser.get_camera_backend() == "My_Vendor" &&
-        !parser.resolve_camera_id("My_Vendor"),
+              !parser.resolve_camera_id("My_Vendor"),
         "non-RealSense backend without camera_id accepted");
   }
   {
@@ -88,8 +96,8 @@ void check_backend_selection()
     check(parser.resolve_camera_id("realsense") && parser.get_camera_id() == 0,
         "plugin-name alias: RealSense camera_id default");
     check(parser.init_streams("realsense") && parser.is_realsense() &&
-        parser.get_camera_param().camera_type == "realsense" &&
-        parser.get_camera_param().stream_formats == std::vector<std::string>{"rgb8", "16UC1"},
+              parser.get_camera_param().camera_type == "realsense" &&
+              parser.get_camera_param().stream_formats == std::vector<std::string>{"rgb8", "16UC1"},
         "plugin-name alias resolved to realsense rejected");
   }
   {
@@ -120,8 +128,8 @@ void check_backend_selection()
     check(!parser.init(), "legacy config without camera_info_path accepted");
   }
   {
-    auto n = node({{"stream_name", std::vector<std::string>{"stream1"}},
-        {"camera_info_path", yaml}});
+    auto n =
+        node({{"stream_name", std::vector<std::string>{"stream1"}}, {"camera_info_path", yaml}});
     Parser parser(n.get());
     check(!parser.init(), "legacy config without camera_id accepted");
   }
@@ -137,8 +145,8 @@ void check_backend_selection()
     const auto & config = parser.get_camera_param();
     check(config.camera_type == parser.get_camera_backend(), "custom backend name changed");
     check(config.stream_formats == std::vector<std::string>{"nv12"} &&
-        config.stream_widths[0] == 1920 && config.stream_heights[0] == 1080 &&
-        config.camera_intrinsic_params.size() == 1 && config.camera_id == 3,
+              config.stream_widths[0] == 1920 && config.stream_heights[0] == 1080 &&
+              config.camera_intrinsic_params.size() == 1 && config.camera_id == 3,
         "upstream stream defaults mismatch");
     sensor_msgs::msg::CameraInfo info;
     check(parser.get_camera_info(1920, 1080, info) && info.k[2] == 960 && info.k[5] == 540,
@@ -151,10 +159,10 @@ void check_backend_selection()
     Parser parser(n.get());
     check(!parser.init_streams("realsense"), "streams parsed before selection");
     check(parser.init_selection() && parser.get_camera_backend().empty(), "default selection");
-    check(parser.init_streams("realsense") && parser.is_realsense() &&
-        parser.get_camera_id() == 2 &&
-        parser.get_camera_param().stream_formats == std::vector<std::string>{"rgb8", "16UC1"} &&
-        parser.get_camera_param().camera_type == "realsense",
+    check(
+        parser.init_streams("realsense") && parser.is_realsense() && parser.get_camera_id() == 2 &&
+            parser.get_camera_param().stream_formats == std::vector<std::string>{"rgb8", "16UC1"} &&
+            parser.get_camera_param().camera_type == "realsense",
         "default-selected RealSense used legacy rules");
     check(!parser.init_streams("realsense"), "streams parsed twice");
   }
@@ -166,12 +174,12 @@ void check_backend_selection()
     check(parser.init_selection() && parser.get_camera_backend().empty(), "default selection");
     check(!resolve_first || parser.resolve_camera_id("realsense"), "RealSense camera_id default");
     check(parser.init_streams("realsense") && parser.is_realsense() &&
-        parser.get_camera_id() == 0 && parser.get_camera_param().camera_id == 0,
+              parser.get_camera_id() == 0 && parser.get_camera_param().camera_id == 0,
         "default-selected RealSense without camera_id rejected");
   }
   {
-    auto n = node({{"stream_name", std::vector<std::string>{"stream1"}},
-        {"camera_info_path", yaml}});
+    auto n =
+        node({{"stream_name", std::vector<std::string>{"stream1"}}, {"camera_info_path", yaml}});
     Parser parser(n.get());
     check(parser.init_selection() && !parser.resolve_camera_id("qmmf"),
         "default-selected non-RealSense backend without camera_id accepted");
@@ -186,19 +194,20 @@ void check_backend_selection()
 void check_parser()
 {
   auto parse = [](const std::vector<rclcpp::Parameter> & overrides) {
-    auto node = std::make_shared<rclcpp::Node>("config_validation",
-        rclcpp::NodeOptions().parameter_overrides(overrides));
+    auto node = std::make_shared<rclcpp::Node>(
+        "config_validation", rclcpp::NodeOptions().parameter_overrides(overrides));
     qrb_ros::camera::ConfigureParser parser(node.get());
     return parser.init();
   };
-  const std::vector<rclcpp::Parameter> base{
-      {"camera_type", "realsense"}, {"stream_size", 2},
+  const std::vector<rclcpp::Parameter> base{{"camera_type", "realsense"}, {"stream_size", 2},
       {"stream_name", std::vector<std::string>{"color", "depth"}}};
   check(parse(base), "valid RealSense config rejected");
   auto invalid = [&](rclcpp::Parameter parameter) {
     auto overrides = base;
-    overrides.erase(std::remove_if(overrides.begin(), overrides.end(),
-        [&](const auto & value) { return value.get_name() == parameter.get_name(); }), overrides.end());
+    overrides.erase(
+        std::remove_if(overrides.begin(), overrides.end(),
+            [&](const auto & value) { return value.get_name() == parameter.get_name(); }),
+        overrides.end());
     overrides.push_back(std::move(parameter));
     check(!parse(overrides), "invalid RealSense config accepted");
   };
@@ -268,14 +277,18 @@ void check_small_data()
   rejected([&] { make_data_header(stamp, "depth", 0); });
   qrb_camera::CameraMotion motion;
   motion.source = "accel";
-  motion.xyz[0] = 1; motion.xyz[1] = 2; motion.xyz[2] = 9.81;
+  motion.xyz[0] = 1;
+  motion.xyz[1] = 2;
+  motion.xyz[2] = 9.81;
   auto imu = make_motion(motion, "accel", 0);
   check(imu.orientation_covariance[0] == -1 && imu.angular_velocity_covariance[0] == -1 &&
-      imu.linear_acceleration_covariance[0] == 0 && imu.linear_acceleration.z == 9.81, "accel semantics");
+            imu.linear_acceleration_covariance[0] == 0 && imu.linear_acceleration.z == 9.81,
+      "accel semantics");
   motion.source = "gyro";
   imu = make_motion(motion, "gyro", 0);
   check(imu.linear_acceleration_covariance[0] == -1 && imu.angular_velocity_covariance[0] == 0 &&
-      imu.angular_velocity.x == 1, "gyro semantics");
+            imu.angular_velocity.x == 1,
+      "gyro semantics");
   motion.source = "other";
   rejected([&] { make_motion(motion, "gyro", 0); });
   motion.source = "gyro";
@@ -296,19 +309,23 @@ void check_small_data()
       "JSON control escaping");
   const auto parsed = YAML::Load(json);
   check(parsed["stream"].as<std::string>() == metadata.stamp.stream_name &&
-      parsed["frame_number"].as<uint64_t>() == UINT64_MAX &&
-      parsed["values"][metadata.values[0].first].as<int64_t>() == INT64_MIN, "metadata values");
+            parsed["frame_number"].as<uint64_t>() == UINT64_MAX &&
+            parsed["values"][metadata.values[0].first].as<int64_t>() == INT64_MIN,
+      "metadata values");
   qrb_camera::CameraCalibration calibration;
   // 90 degrees about Z, SDK column-major. Child (1,0,0) maps to parent (1,3,3).
   const double rotation[] = {0, 1, 0, -1, 0, 0, 0, 0, 1};
   std::copy(std::begin(rotation), std::end(rotation), calibration.rotation);
-  calibration.translation[0] = 1; calibration.translation[1] = 2; calibration.translation[2] = 3;
+  calibration.translation[0] = 1;
+  calibration.translation[1] = 2;
+  calibration.translation[2] = 3;
   auto transform = make_calibration_transform(calibration, "parent", "child");
   auto q = transform.transform.rotation;
   auto p = tf2::Matrix3x3(tf2::Quaternion(q.x, q.y, q.z, q.w)) * tf2::Vector3(1, 0, 0);
   check(std::abs(p.x()) < 1e-9 && std::abs(p.y() - 1) < 1e-9 &&
-      transform.header.frame_id == "parent" && transform.child_frame_id == "child" &&
-      transform.transform.translation.x == 1, "extrinsics direction/column-major");
+            transform.header.frame_id == "parent" && transform.child_frame_id == "child" &&
+            transform.transform.translation.x == 1,
+      "extrinsics direction/column-major");
   calibration.rotation[0] = 2;
   rejected([&] { make_calibration_transform(calibration, "parent", "child"); });
 }
@@ -317,8 +334,8 @@ void check_small_data()
 void check_stream_rules()
 {
   auto parse = [](std::vector<rclcpp::Parameter> params) {
-    auto node = std::make_shared<rclcpp::Node>("data_config",
-        rclcpp::NodeOptions().parameter_overrides(params));
+    auto node = std::make_shared<rclcpp::Node>(
+        "data_config", rclcpp::NodeOptions().parameter_overrides(params));
     ConfigureParser config(node.get());
     return config.init();
   };
@@ -328,38 +345,45 @@ void check_stream_rules()
   params.back() = rclcpp::Parameter("gyro_fps", 1001);
   check(!parse(params), "invalid motion rate accepted");
   check(!parse({{"camera_type", "realsense"}, {"stream_size", 0},
-      {"stream_name", std::vector<std::string>{}}}), "empty request accepted");
+            {"stream_name", std::vector<std::string>{}}}),
+      "empty request accepted");
   check(parse({{"camera_type", "realsense"}, {"stream_size", 1},
-      {"stream_name", std::vector<std::string>{"fisheye1"}}}), "fisheye rejected");
+            {"stream_name", std::vector<std::string>{"fisheye1"}}}),
+      "fisheye rejected");
   for (const auto * name : {"metadata", "device_info", "points", "pose_velocity"}) {
     check(!parse({{"camera_type", "realsense"}, {"stream_size", 1},
-        {"stream_name", std::vector<std::string>{name}},
-        {std::string(name) + ".source", "depth"}}), "reserved topic accepted");
+              {"stream_name", std::vector<std::string>{name}},
+              {std::string(name) + ".source", "depth"}}),
+        "reserved topic accepted");
   }
   check(!parse({{"camera_type", "realsense"}, {"stream_size", 2},
-      {"stream_name", std::vector<std::string>{"depth", "depth_camera_info"}},
-      {"depth_camera_info.source", "color"}}), "camera_info topic collision accepted");
+            {"stream_name", std::vector<std::string>{"depth", "depth_camera_info"}},
+            {"depth_camera_info.source", "color"}}),
+      "camera_info topic collision accepted");
   check(!parse({{"camera_type", "realsense"}, {"stream_size", 1},
-      {"stream_name", std::vector<std::string>{"color"}}, {"enable_pointcloud", true}}),
+            {"stream_name", std::vector<std::string>{"color"}}, {"enable_pointcloud", true}}),
       "pointcloud without depth accepted");
   check(!parse({{"camera_type", "realsense"}, {"stream_size", 2},
-      {"stream_name", std::vector<std::string>{"depth", "depth_depth_scale"}},
-      {"depth_depth_scale.source", "color"}}), "depth_scale topic collision accepted");
+            {"stream_name", std::vector<std::string>{"depth", "depth_depth_scale"}},
+            {"depth_depth_scale.source", "color"}}),
+      "depth_scale topic collision accepted");
   check(!parse({{"camera_type", "realsense"}, {"stream_size", 2},
-      {"stream_name", std::vector<std::string>{"depth", "depth_filtered_camera_info"}},
-      {"depth_filtered_camera_info.source", "color"}, {"depth_spatial_filter", true}}),
+            {"stream_name", std::vector<std::string>{"depth", "depth_filtered_camera_info"}},
+            {"depth_filtered_camera_info.source", "color"}, {"depth_spatial_filter", true}}),
       "derived camera_info collision accepted");
   check(parse({{"camera_type", "realsense"}, {"stream_size", 2},
-      {"stream_name", std::vector<std::string>{"depth", "rgb_alias"}},
-      {"rgb_alias.source", "color"}, {"enable_pointcloud", true}, {"pointcloud_color", true},
-      {"pointcloud_color_stream", "rgb_alias"}, {"align_to", "depth"},
-      {"depth_spatial_filter", true}}), "valid alias/derived/cloud config rejected");
+            {"stream_name", std::vector<std::string>{"depth", "rgb_alias"}},
+            {"rgb_alias.source", "color"}, {"enable_pointcloud", true}, {"pointcloud_color", true},
+            {"pointcloud_color_stream", "rgb_alias"}, {"align_to", "depth"},
+            {"depth_spatial_filter", true}}),
+      "valid alias/derived/cloud config rejected");
   check(parse({{"camera_type", "realsense"}, {"stream_size", 7},
-      {"stream_name", std::vector<std::string>{"color", "depth", "infrared1", "infrared2",
-          "fisheye1", "fisheye2", "confidence"}}}), "seven-source config rejected");
+            {"stream_name", std::vector<std::string>{"color", "depth", "infrared1", "infrared2",
+                                "fisheye1", "fisheye2", "confidence"}}}),
+      "seven-source config rejected");
   check(!parse({{"camera_type", "realsense"}, {"stream_size", 9},
-      {"stream_name", std::vector<std::string>{"color", "depth", "infrared1", "infrared2",
-          "fisheye1", "fisheye2", "confidence", "x", "y"}}}),
+            {"stream_name", std::vector<std::string>{"color", "depth", "infrared1", "infrared2",
+                                "fisheye1", "fisheye2", "confidence", "x", "y"}}}),
       "matched-count oversized stream config accepted");
 }
 
@@ -369,39 +393,56 @@ void check_cloud_lease()
   auto pool = std::make_unique<qrb_camera::DmaBufferPool>("/dev/dma_heap/system", 4096, 1);
   auto lease = pool->acquire();
   float xyz[] = {1, 2, 3, 4, 5, 6};
-  lease->write_cpu(sizeof(xyz), [&](uint8_t * out, std::size_t used) { std::memcpy(out, xyz, used); });
+  lease->write_cpu(
+      sizeof(xyz), [&](uint8_t * out, std::size_t used) { std::memcpy(out, xyz, used); });
   qrb_camera::CameraPointCloud frame;
-  frame.fd = lease->fd; frame.size = 4096; frame.width = 2; frame.height = 1;
-  frame.point_step = 12; frame.row_step = 24; frame.buffer_owner = lease;
+  frame.fd = lease->fd;
+  frame.size = 4096;
+  frame.width = 2;
+  frame.height = 1;
+  frame.point_step = 12;
+  frame.row_step = 24;
+  frame.buffer_owner = lease;
   const int fd = frame.fd;
   auto message = make_pointcloud(frame, "depth_optical", 0);
   check(message->data_fd->fd() == fd && !pool->acquire(), "cloud did not borrow pool lease");
   for (const int64_t timestamp : {1795752210132423168LL, 1795752210132423169LL}) {
     qrb_camera::CameraFrame image_frame;
-    image_frame.fd = lease->fd; image_frame.size = 4096;
-    image_frame.width = 2; image_frame.height = 1; image_frame.format = "16UC1";
-    image_frame.buffer_owner = lease; image_frame.timestamp = timestamp;
+    image_frame.fd = lease->fd;
+    image_frame.size = 4096;
+    image_frame.width = 2;
+    image_frame.height = 1;
+    image_frame.format = "16UC1";
+    image_frame.buffer_owner = lease;
+    image_frame.timestamp = timestamp;
     const auto image = make_image(image_frame, "depth_optical", 0);
     qrb_camera::CameraMetadata metadata;
     metadata.stamp.timestamp = timestamp;
     const auto raw_timestamp = YAML::Load(make_metadata(metadata).data)["timestamp_ns"].Scalar();
-    const int64_t image_timestamp = static_cast<int64_t>(image->header.stamp.sec) * 1000000000LL +
-        image->header.stamp.nanosec;
-    check(raw_timestamp == std::to_string(timestamp) && std::stoll(raw_timestamp) == image_timestamp,
+    const int64_t image_timestamp =
+        static_cast<int64_t>(image->header.stamp.sec) * 1000000000LL + image->header.stamp.nanosec;
+    check(
+        raw_timestamp == std::to_string(timestamp) && std::stoll(raw_timestamp) == image_timestamp,
         "metadata/image exact large timestamp mismatch");
   }
   sensor_msgs::msg::PointCloud2 standard;
   rclcpp::TypeAdapter<qrb_ros::transport::type::PointCloud2,
       sensor_msgs::msg::PointCloud2>::convert_to_ros_message(*message, standard);
-  check(standard.data.size() == sizeof(xyz) && std::memcmp(standard.data.data(), xyz, sizeof(xyz)) == 0,
+  check(standard.data.size() == sizeof(xyz) &&
+            std::memcmp(standard.data.data(), xyz, sizeof(xyz)) == 0,
       "cloud payload/allocation mismatch");
-  auto invalid = frame; invalid.row_step = 23;
+  auto invalid = frame;
+  invalid.row_step = 23;
   rejected([&] { make_pointcloud(invalid, "depth", 0); });
-  invalid = frame; invalid.size = 23;
+  invalid = frame;
+  invalid.size = 23;
   rejected([&] { make_pointcloud(invalid, "depth", 0); });
-  invalid = frame; invalid.buffer_owner.reset();
+  invalid = frame;
+  invalid.buffer_owner.reset();
   rejected([&] { make_pointcloud(invalid, "depth", 0); });
-  invalid = {}; frame.buffer_owner.reset(); lease.reset();
+  invalid = {};
+  frame.buffer_owner.reset();
+  lease.reset();
   pool.reset();
   check(fcntl(fd, F_GETFD) != -1, "stop invalidated cloud lease");
   message.reset();
@@ -423,27 +464,27 @@ int main(int argc, char ** argv)
     check_cloud_lease();
     rclcpp::NodeOptions options;
     options.use_intra_process_comms(true);
-    options.parameter_overrides({
-        {"camera_type", "realsense"}, {"stream_size", 2},
+    options.parameter_overrides({{"camera_type", "realsense"}, {"stream_size", 2},
         {"stream_name", std::vector<std::string>{"color", "depth"}}});
     auto publisher_node = std::make_shared<rclcpp::Node>("synthetic_realsense", options);
     qrb_ros::camera::ConfigureParser parser(publisher_node.get());
     check(parser.init(), "RealSense parser requires legacy YAML");
     check(parser.get_camera_param().stream_formats == std::vector<std::string>{"rgb8", "16UC1"},
         "default formats mismatch");
-    auto consumer_node = std::make_shared<rclcpp::Node>("synthetic_consumers",
-        rclcpp::NodeOptions().use_intra_process_comms(true));
+    auto consumer_node = std::make_shared<rclcpp::Node>(
+        "synthetic_consumers", rclcpp::NodeOptions().use_intra_process_comms(true));
     std::shared_ptr<const Image> retained_a, retained_b;
     std::shared_ptr<const sensor_msgs::msg::CameraInfo> retained_info;
-    auto a = consumer_node->create_subscription<Image>("synthetic_depth", 4,
-        [&](std::shared_ptr<const Image> image) { retained_a = image; });
-    auto b = consumer_node->create_subscription<Image>("synthetic_depth", 4,
-        [&](std::shared_ptr<const Image> image) { retained_b = image; });
-    auto info_subscription = consumer_node->create_subscription<sensor_msgs::msg::CameraInfo>(
-        "synthetic_depth_info", 4,
-        [&](sensor_msgs::msg::CameraInfo::ConstSharedPtr info) { retained_info = info; });
+    auto a = consumer_node->create_subscription<Image>(
+        "synthetic_depth", 4, [&](std::shared_ptr<const Image> image) { retained_a = image; });
+    auto b = consumer_node->create_subscription<Image>(
+        "synthetic_depth", 4, [&](std::shared_ptr<const Image> image) { retained_b = image; });
+    auto info_subscription =
+        consumer_node->create_subscription<sensor_msgs::msg::CameraInfo>("synthetic_depth_info", 4,
+            [&](sensor_msgs::msg::CameraInfo::ConstSharedPtr info) { retained_info = info; });
     auto publisher = publisher_node->create_publisher<Image>("synthetic_depth", 4);
-    auto info_publisher = publisher_node->create_publisher<sensor_msgs::msg::CameraInfo>("synthetic_depth_info", 4);
+    auto info_publisher =
+        publisher_node->create_publisher<sensor_msgs::msg::CameraInfo>("synthetic_depth_info", 4);
     rclcpp::executors::SingleThreadedExecutor executor;
     executor.add_node(publisher_node);
     executor.add_node(consumer_node);
@@ -453,39 +494,59 @@ int main(int argc, char ** argv)
     std::vector<uint8_t> data(129 * 2 * 33, 0x45);
     buffer->copy_rows(data.data(), data.size(), 258, 258, 33, layout.stride);
     qrb_camera::CameraFrame frame{};
-    frame.fd = buffer->fd; frame.size = layout.size;
-    frame.width = 129; frame.height = 33; frame.stride = layout.stride; frame.slice = layout.slice;
-    frame.format = "16UC1"; frame.timestamp = 1234567890123LL; frame.buffer_owner = buffer;
+    frame.fd = buffer->fd;
+    frame.size = layout.size;
+    frame.width = 129;
+    frame.height = 33;
+    frame.stride = layout.stride;
+    frame.slice = layout.slice;
+    frame.format = "16UC1";
+    frame.timestamp = 1234567890123LL;
+    frame.buffer_owner = buffer;
     qrb_camera::CameraIntrinsicParam intrinsic{};
-    intrinsic.width = 129; intrinsic.height = 33; intrinsic.distortion_model = "plumb_bob";
+    intrinsic.width = 129;
+    intrinsic.height = 33;
+    intrinsic.distortion_model = "plumb_bob";
     intrinsic.distortion_params = {0.1, 0.2, 0.3, 0.4, 0.5};
-    intrinsic.camera_matrix[0] = 150; intrinsic.camera_matrix[4] = 151;
-    intrinsic.camera_matrix[2] = 62.3; intrinsic.camera_matrix[5] = 15.1; intrinsic.camera_matrix[8] = 1;
-    intrinsic.projection_matrix[0] = 150; intrinsic.projection_matrix[5] = 151;
-    intrinsic.projection_matrix[2] = 62.3; intrinsic.projection_matrix[6] = 15.1; intrinsic.projection_matrix[10] = 1;
+    intrinsic.camera_matrix[0] = 150;
+    intrinsic.camera_matrix[4] = 151;
+    intrinsic.camera_matrix[2] = 62.3;
+    intrinsic.camera_matrix[5] = 15.1;
+    intrinsic.camera_matrix[8] = 1;
+    intrinsic.projection_matrix[0] = 150;
+    intrinsic.projection_matrix[5] = 151;
+    intrinsic.projection_matrix[2] = 62.3;
+    intrinsic.projection_matrix[6] = 15.1;
+    intrinsic.projection_matrix[10] = 1;
     check_conversion_bounds(frame);
     auto image = qrb_ros::camera::make_image(frame, "depth_optical_frame", 1000);
     auto info = qrb_ros::camera::make_camera_info(intrinsic);
     info.header = image->header;
     check(info.k[2] == 62.3 && info.k[5] == 15.1 && info.r[0] == 1 && info.r[4] == 1 &&
-        info.r[8] == 1, "intrinsics recentered or incorrect rectification");
+              info.r[8] == 1,
+        "intrinsics recentered or incorrect rectification");
     const int fd = buffer->fd;
     publisher->publish(std::move(image));
     info_publisher->publish(info);
-    frame.buffer_owner.reset(); buffer.reset();
+    frame.buffer_owner.reset();
+    buffer.reset();
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-    while ((!retained_a || !retained_b || !retained_info) && std::chrono::steady_clock::now() < deadline) {
+    while ((!retained_a || !retained_b || !retained_info) &&
+           std::chrono::steady_clock::now() < deadline) {
       executor.spin_some();
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     check(retained_a && retained_b && retained_info, "intra-process messages not received");
-    check(retained_a->dmabuf->fd() == fd && retained_b->dmabuf->fd() == fd, "IPC made another DMA buffer");
+    check(retained_a->dmabuf->fd() == fd && retained_b->dmabuf->fd() == fd,
+        "IPC made another DMA buffer");
     check(retained_info->header == retained_a->header &&
-        retained_info->width == static_cast<uint32_t>(retained_a->width) &&
-        retained_info->height == static_cast<uint32_t>(retained_a->height), "image/info metadata mismatch");
+              retained_info->width == static_cast<uint32_t>(retained_a->width) &&
+              retained_info->height == static_cast<uint32_t>(retained_a->height),
+        "image/info metadata mismatch");
     check(!pool->acquire(), "pool reused published frame");
     sensor_msgs::msg::Image standard;
-    rclcpp::TypeAdapter<Image, sensor_msgs::msg::Image>::convert_to_ros_message(*retained_a, standard);
+    rclcpp::TypeAdapter<Image, sensor_msgs::msg::Image>::convert_to_ros_message(
+        *retained_a, standard);
     check(standard.data[0] == 0x45 && standard.step == layout.stride, "DMA pixel/stride mismatch");
     retained_a.reset();
     check(!pool->acquire(), "pool reused slow consumer frame");
@@ -497,7 +558,8 @@ int main(int argc, char ** argv)
     retained_dmabuf.reset();
     check(fcntl(fd, F_GETFD) == -1, "last consumer did not close fd");
     rclcpp::shutdown();
-    std::cout << "PASS: parser, data conversion, cloud DMA lease, actual IPC DMA lease, two consumers, "
+    std::cout << "PASS: parser, data conversion, cloud DMA lease, actual IPC DMA lease, two "
+                 "consumers, "
                  "CameraInfo, shutdown\n";
     return 0;
   } catch (const std::exception & error) {

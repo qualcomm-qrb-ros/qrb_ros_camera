@@ -36,7 +36,7 @@ void check_ioctl(int fd, unsigned long request, void * arg, const char * operati
     throw std::system_error(errno, std::generic_category(), operation);
   }
 }
-}
+}  // namespace
 
 ImageLayout image_layout(uint32_t width, uint32_t height, const std::string & encoding)
 {
@@ -73,8 +73,11 @@ DmaBufferPool::Buffer::~Buffer()
   }
 }
 
-void DmaBufferPool::Buffer::copy_rows(const void * source, std::size_t source_size,
-    std::size_t source_stride, std::size_t row_bytes, uint32_t height,
+void DmaBufferPool::Buffer::copy_rows(const void * source,
+    std::size_t source_size,
+    std::size_t source_stride,
+    std::size_t row_bytes,
+    uint32_t height,
     std::size_t destination_stride)
 {
   if (!source || !data || !height || !row_bytes || source_stride < row_bytes ||
@@ -95,8 +98,8 @@ void DmaBufferPool::Buffer::copy_rows(const void * source, std::size_t source_si
   check_ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync, "DMA-BUF CPU write end");
 }
 
-void DmaBufferPool::Buffer::write_cpu(
-    std::size_t used, const std::function<void(uint8_t *, std::size_t)> & writer)
+void DmaBufferPool::Buffer::write_cpu(std::size_t used,
+    const std::function<void(uint8_t *, std::size_t)> & writer)
 {
   if (!data || used == 0 || used > size || !writer) {
     throw std::invalid_argument("invalid DMA-BUF CPU write bounds");
@@ -113,7 +116,9 @@ void DmaBufferPool::Buffer::write_cpu(
   }
   sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_WRITE;
   check_ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync, "DMA-BUF CPU write end");
-  if (failure) { std::rethrow_exception(failure); }
+  if (failure) {
+    std::rethrow_exception(failure);
+  }
 }
 
 struct DmaBufferPool::State
@@ -124,7 +129,7 @@ struct DmaBufferPool::State
 };
 
 DmaBufferPool::DmaBufferPool(const std::string & heap, std::size_t size, uint32_t count)
-: state_(std::make_shared<State>())
+  : state_(std::make_shared<State>())
 {
   if (!size || size > INT_MAX || count == 0 || count > 64) {
     throw std::invalid_argument("invalid DMA-BUF pool size/count");

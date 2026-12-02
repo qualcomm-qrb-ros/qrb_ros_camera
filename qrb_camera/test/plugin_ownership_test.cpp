@@ -21,9 +21,6 @@
 // Build: OWNED_BACKEND_LIBRARY must be the absolute path of the plugin library, which must
 // NOT be linked into this executable (see the CMake wiring of the owned backend plugin).
 
-#include "qrb_camera/camera_manager.hpp"
-#include "qrb_camera/dma_buffer_pool.hpp"
-
 #include <dirent.h>
 #include <dlfcn.h>
 #include <elf.h>
@@ -49,6 +46,9 @@
 #include <string>
 #include <system_error>
 #include <vector>
+
+#include "qrb_camera/camera_manager.hpp"
+#include "qrb_camera/dma_buffer_pool.hpp"
 
 #ifndef OWNED_BACKEND_LIBRARY
 #error "OWNED_BACKEND_LIBRARY must be the absolute path of the owned backend plugin library"
@@ -104,13 +104,21 @@ int fd_count()
     throw std::system_error(errno, std::generic_category(), "opendir /proc/self/fd");
   }
   int count = 0;
-  while (readdir(dir) != nullptr) { ++count; }
+  while (readdir(dir) != nullptr) {
+    ++count;
+  }
   closedir(dir);
   return count;
 }
 
-bool fd_open(int fd) { return fd >= 0 && fcntl(fd, F_GETFD) != -1; }
-bool fd_closed(int fd) { return fd >= 0 && fcntl(fd, F_GETFD) == -1 && errno == EBADF; }
+bool fd_open(int fd)
+{
+  return fd >= 0 && fcntl(fd, F_GETFD) != -1;
+}
+bool fd_closed(int fd)
+{
+  return fd >= 0 && fcntl(fd, F_GETFD) == -1 && errno == EBADF;
+}
 
 bool is_dmabuf(int fd)
 {
@@ -132,16 +140,24 @@ void dma_sync(int fd, uint64_t flags, const char * what)
 }
 
 // Checks the pattern in place (nothing is copied out of the buffer) under a CPU READ sync.
-void verify_pattern(int fd, const uint8_t * data, std::size_t used, std::size_t size,
-    uint32_t seed, const char * what)
+void verify_pattern(int fd,
+    const uint8_t * data,
+    std::size_t used,
+    std::size_t size,
+    uint32_t seed,
+    const char * what)
 {
   dma_sync(fd, DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ, what);
   std::size_t bad = size;
   for (std::size_t i = 0; i < used && bad == size; ++i) {
-    if (data[i] != pattern(seed, i)) { bad = i; }
+    if (data[i] != pattern(seed, i)) {
+      bad = i;
+    }
   }
   for (std::size_t i = used; i < size && bad == size; ++i) {
-    if (data[i] != 0) { bad = i; }  // write_cpu zeroes the rest of the allocation
+    if (data[i] != 0) {
+      bad = i;
+    }  // write_cpu zeroes the rest of the allocation
   }
   dma_sync(fd, DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ, what);
   CHECK(bad == size, std::string(what) + ": payload mismatch at byte " + std::to_string(bad));
@@ -169,7 +185,9 @@ struct FileId
 
 FileId file_id(const std::string & path)
 {
-  struct stat st{};
+  struct stat st
+  {
+  };
   if (::stat(path.c_str(), &st) != 0) {
     throw std::system_error(errno, std::generic_category(), "stat " + path);
   }
@@ -185,16 +203,20 @@ bool mapped_by_phdr(const std::string & path)
     FileId id;
     bool found;
   } query{file_id(path), false};
-  dl_iterate_phdr([](dl_phdr_info * info, size_t, void * data) {
-    auto * q = static_cast<Query *>(data);
-    struct stat st{};
-    if (info->dlpi_name != nullptr && info->dlpi_name[0] != '\0' &&
-        ::stat(info->dlpi_name, &st) == 0 && st.st_dev == q->id.dev && st.st_ino == q->id.ino) {
-      q->found = true;
-      return 1;
-    }
-    return 0;
-  }, &query);
+  dl_iterate_phdr(
+      [](dl_phdr_info * info, size_t, void * data) {
+        auto * q = static_cast<Query *>(data);
+        struct stat st
+        {
+        };
+        if (info->dlpi_name != nullptr && info->dlpi_name[0] != '\0' &&
+            ::stat(info->dlpi_name, &st) == 0 && st.st_dev == q->id.dev && st.st_ino == q->id.ino) {
+          q->found = true;
+          return 1;
+        }
+        return 0;
+      },
+      &query);
   return query.found;
 }
 
@@ -213,14 +235,16 @@ bool mapped_by_noload(const std::string & path)
 bool core_mapped()
 {
   bool found = false;
-  dl_iterate_phdr([](dl_phdr_info * info, size_t, void * data) {
-    if (info->dlpi_name != nullptr &&
-        fs::path(info->dlpi_name).filename().string().rfind("libqrb_camera.so", 0) == 0) {
-      *static_cast<bool *>(data) = true;
-      return 1;
-    }
-    return 0;
-  }, &found);
+  dl_iterate_phdr(
+      [](dl_phdr_info * info, size_t, void * data) {
+        if (info->dlpi_name != nullptr &&
+            fs::path(info->dlpi_name).filename().string().rfind("libqrb_camera.so", 0) == 0) {
+          *static_cast<bool *>(data) = true;
+          return 1;
+        }
+        return 0;
+      },
+      &found);
   return found;
 }
 
@@ -230,10 +254,13 @@ std::string gnu_unique_report(const std::string & path)
   std::ifstream in(path, std::ios::binary);
   const std::vector<char> b((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   Elf64_Ehdr eh{};
-  if (b.size() < sizeof(eh)) { return "unreadable ELF"; }
+  if (b.size() < sizeof(eh)) {
+    return "unreadable ELF";
+  }
   std::memcpy(&eh, b.data(), sizeof(eh));
   if (std::memcmp(eh.e_ident, ELFMAG, SELFMAG) != 0 || eh.e_ident[EI_CLASS] != ELFCLASS64 ||
-      eh.e_shoff == 0 || eh.e_shoff + static_cast<uint64_t>(eh.e_shnum) * sizeof(Elf64_Shdr) > b.size()) {
+      eh.e_shoff == 0 ||
+      eh.e_shoff + static_cast<uint64_t>(eh.e_shnum) * sizeof(Elf64_Shdr) > b.size()) {
     return "not a parsable ELF64 file";
   }
   std::size_t unique = 0;
@@ -247,7 +274,9 @@ std::string gnu_unique_report(const std::string & path)
     for (uint64_t off = 0; off + sizeof(Elf64_Sym) <= sh.sh_size; off += sizeof(Elf64_Sym)) {
       Elf64_Sym sym{};
       std::memcpy(&sym, b.data() + sh.sh_offset + off, sizeof(sym));
-      if (ELF64_ST_BIND(sym.st_info) == STB_GNU_UNIQUE) { ++unique; }
+      if (ELF64_ST_BIND(sym.st_info) == STB_GNU_UNIQUE) {
+        ++unique;
+      }
     }
   }
   return std::to_string(unique) + " STB_GNU_UNIQUE dynamic symbol(s)" +
@@ -274,8 +303,12 @@ public:
 
   ~Scratch()
   {
-    for (auto it = files_.rbegin(); it != files_.rend(); ++it) { ::unlink(it->c_str()); }
-    for (auto it = dirs_.rbegin(); it != dirs_.rend(); ++it) { ::rmdir(it->c_str()); }
+    for (auto it = files_.rbegin(); it != files_.rend(); ++it) {
+      ::unlink(it->c_str());
+    }
+    for (auto it = dirs_.rbegin(); it != dirs_.rend(); ++it) {
+      ::rmdir(it->c_str());
+    }
   }
 
   Scratch(const Scratch &) = delete;
@@ -314,19 +347,30 @@ private:
 std::string yaml_quoted(const std::string & value)
 {
   std::string out = "'";
-  for (char c : value) { out += c == '\'' ? std::string("''") : std::string(1, c); }
+  for (char c : value) {
+    out += c == '\'' ? std::string("''") : std::string(1, c);
+  }
   return out + "'";
 }
 
 std::string manifest()
 {
-  return std::string("plugins:\n"
-                     "  - name: camera/") + OWNED_STR_(OWNED_BACKEND_CLASS) + "\n"
-         "    class: owned_camera::" + OWNED_STR_(OWNED_BACKEND_CLASS) + "\n"
+  return std::string(
+             "plugins:\n"
+             "  - name: camera/") +
+         OWNED_STR_(OWNED_BACKEND_CLASS) +
+         "\n"
+         "    class: owned_camera::" +
+         OWNED_STR_(OWNED_BACKEND_CLASS) +
+         "\n"
          "    base: qrb_camera::ICameraBackend\n"
-         "    library: " + yaml_quoted(kLibrary) + "\n"
+         "    library: " +
+         yaml_quoted(kLibrary) +
+         "\n"
          "    domain: camera\n"
-         "    backend: " + kBackend + "\n"
+         "    backend: " +
+         kBackend +
+         "\n"
          "    origin: qcom\n"
          "    capabilities: []\n";
 }
@@ -400,10 +444,12 @@ int run()
     auto cfg = stream_config();
     CHECK(manager.set_camera_parameter(index, cfg), "set_camera_parameter");
     CHECK(manager.register_callback(index,
-        [&frames](std::unique_ptr<qrb_camera::CameraFrame> f) { frames.push_back(std::move(f)); }),
+              [&frames](
+                  std::unique_ptr<qrb_camera::CameraFrame> f) { frames.push_back(std::move(f)); }),
         "register_callback");
     qrb_camera::CameraDataCallbacks callbacks;
-    callbacks.pointcloud = [&clouds](const qrb_camera::CameraPointCloud & c) { clouds.push_back(c); };
+    callbacks.pointcloud = [&clouds](
+                               const qrb_camera::CameraPointCloud & c) { clouds.push_back(c); };
     CHECK(manager.register_data_callbacks(index, std::move(callbacks)), "register_data_callbacks");
     CHECK(manager.start_camera(index), "start_camera (plugin init/emit) failed");
 
@@ -411,15 +457,16 @@ int run()
     CHECK(clouds.size() == 1, "owned point cloud not delivered once");
     const auto & f = *frames[0];
     CHECK(f.stream_name == "color" && f.format == "rgb8" && f.width == kWidth &&
-        f.height == kHeight && f.stride == layout.stride && f.slice == layout.slice &&
-        f.size == layout.size && f.frame_id == 1 && f.timestamp == kStamp,
+              f.height == kHeight && f.stride == layout.stride && f.slice == layout.slice &&
+              f.size == layout.size && f.frame_id == 1 && f.timestamp == kStamp,
         "owned frame metadata mismatch");
     CHECK(f.buffer_owner && f.intrinsics && f.data != nullptr && fd_open(f.fd) && is_dmabuf(f.fd),
         "owned frame lacks its lease, intrinsics or dma-buf");
     const auto & c = clouds[0];
     CHECK(c.buffer_owner && fd_open(c.fd) && is_dmabuf(c.fd) && c.size == kCloudBytes &&
-        c.width == 16 && c.height == 1 && c.point_step == 12 && c.row_step == kCloudUsed &&
-        c.stamp.timestamp == kStamp, "owned point cloud mismatch");
+              c.width == 16 && c.height == 1 && c.point_step == 12 && c.row_step == kCloudUsed &&
+              c.stamp.timestamp == kStamp,
+        "owned point cloud mismatch");
     CHECK(f.fd != c.fd && f.buffer_owner != c.buffer_owner, "image and cloud share an owner");
 
     image_owner = f.buffer_owner;
@@ -429,8 +476,9 @@ int run()
     cloud_fd = c.fd;
     image_data = f.data;
     // The plugin kept nothing: only the delivered struct and the retained copy.
-    CHECK(image_owner.use_count() == 2 && cloud_owner.use_count() == 2 &&
-        intrinsics.use_count() == 2, "plugin or manager retained a frame owner");
+    CHECK(
+        image_owner.use_count() == 2 && cloud_owner.use_count() == 2 && intrinsics.use_count() == 2,
+        "plugin or manager retained a frame owner");
 
     CHECK(manager.destroy_camera(index), "destroy_camera");
     CHECK(fd_open(image_fd) && fd_open(cloud_fd), "device destruction closed a retained fd");
@@ -438,14 +486,15 @@ int run()
   }  // ~CameraManager: backend object, ClassLoader, dlclose
 
   if (mapped_by_phdr(kLibrary) || mapped_by_noload(kLibrary)) {
-    throw std::runtime_error(std::string("plugin still mapped after ~CameraManager: ") +
-                             gnu_unique_report(kLibrary));
+    throw std::runtime_error(
+        std::string("plugin still mapped after ~CameraManager: ") + gnu_unique_report(kLibrary));
   }
   CHECK(core_mapped(), "libqrb_camera.so was unloaded");
 
   // The plugin's code is gone; everything below only runs core and test code.
   CHECK(frames.size() == 1 && frames[0]->buffer_owner == image_owner &&
-      frames[0]->data == image_data && frames[0]->fd == image_fd, "retained frame struct changed");
+            frames[0]->data == image_data && frames[0]->fd == image_fd,
+      "retained frame struct changed");
   CHECK(fd_open(image_fd) && is_dmabuf(image_fd) && fd_open(cloud_fd) && is_dmabuf(cloud_fd),
       "retained fd invalid after unload");
   verify_pattern(image_fd, image_data, image_used, layout.size, kImageSeed, "image after unload");
@@ -463,16 +512,17 @@ int run()
     munmap(view, kCloudBytes);
   }
   CHECK(intrinsics->width == kWidth && intrinsics->height == kHeight &&
-      intrinsics->distortion_model == "plumb_bob_owned_by_core_not_by_the_plugin" &&
-      (intrinsics->distortion_params == std::vector<double>{0.1, 0.2, 0.3, 0.4, 0.5}) &&
-      intrinsics->camera_matrix[0] == 150 && intrinsics->camera_matrix[2] == 31.5 &&
-      intrinsics->camera_matrix[8] == 1, "retained intrinsics corrupted after unload");
+            intrinsics->distortion_model == "plumb_bob_owned_by_core_not_by_the_plugin" &&
+            (intrinsics->distortion_params == std::vector<double>{0.1, 0.2, 0.3, 0.4, 0.5}) &&
+            intrinsics->camera_matrix[0] == 150 && intrinsics->camera_matrix[2] == 31.5 &&
+            intrinsics->camera_matrix[8] == 1,
+      "retained intrinsics corrupted after unload");
 
   // Release the frame structs: the retained owners alone keep the buffers.
   frames.clear();
   clouds.clear();
-  CHECK(image_owner.use_count() == 1 && cloud_owner.use_count() == 1 &&
-      intrinsics.use_count() == 1, "unexpected extra owners after releasing the frame structs");
+  CHECK(image_owner.use_count() == 1 && cloud_owner.use_count() == 1 && intrinsics.use_count() == 1,
+      "unexpected extra owners after releasing the frame structs");
   CHECK(fd_open(image_fd) && fd_open(cloud_fd), "releasing the frame structs closed a fd");
 
   image_owner.reset();  // last image owner: core deleter, core pool state

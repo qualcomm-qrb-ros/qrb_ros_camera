@@ -7,8 +7,6 @@
 //
 // <serial> opens that device (create_camera(serial, "realsense")); --index <n> (default 0)
 // picks the n-th RealSense device the backend listed (sorted by serial number).
-#include "qrb_camera/camera_manager.hpp"
-
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -16,6 +14,8 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+#include "qrb_camera/camera_manager.hpp"
 
 int main(int argc, char ** argv)
 {
@@ -69,18 +69,25 @@ int main(int argc, char ** argv)
   std::atomic<unsigned int> colors{0}, depths{0};
   const int index = manager.create_camera(serial, "realsense");
   if (index < 0 || !manager.set_camera_parameter(index, config) ||
-      !manager.register_callback(index, [&](std::unique_ptr<qrb_camera::CameraFrame> frame) {
-        if (!frame->buffer_owner || !frame->intrinsics || frame->fd < 0) { return; }
-        auto & counter = frame->stream_name == "depth" ? depths : colors;
-        if (++counter == 1) {
-          std::cout << frame->stream_name << " " << frame->width << "x" << frame->height
-                    << " " << frame->format << " stride=" << frame->stride
-                    << " timestamp=" << frame->timestamp << " domain=" << frame->timestamp_domain
-                    << " fx=" << frame->intrinsics->camera_matrix[0]
-                    << " cx=" << frame->intrinsics->camera_matrix[2]
-                    << " depth_scale=" << frame->depth_scale << std::endl;
-        }
-      }) || !manager.start_camera(index)) { return 1; }
+      !manager.register_callback(index,
+          [&](std::unique_ptr<qrb_camera::CameraFrame> frame) {
+            if (!frame->buffer_owner || !frame->intrinsics || frame->fd < 0) {
+              return;
+            }
+            auto & counter = frame->stream_name == "depth" ? depths : colors;
+            if (++counter == 1) {
+              std::cout << frame->stream_name << " " << frame->width << "x" << frame->height << " "
+                        << frame->format << " stride=" << frame->stride
+                        << " timestamp=" << frame->timestamp
+                        << " domain=" << frame->timestamp_domain
+                        << " fx=" << frame->intrinsics->camera_matrix[0]
+                        << " cx=" << frame->intrinsics->camera_matrix[2]
+                        << " depth_scale=" << frame->depth_scale << std::endl;
+            }
+          }) ||
+      !manager.start_camera(index)) {
+    return 1;
+  }
   std::cout << "serial=" << serial << " device_now_ns=" << manager.device_now_ns(index)
             << std::endl;
   std::this_thread::sleep_for(std::chrono::seconds(5));

@@ -322,7 +322,7 @@ void opaque_device_ids()
   CHECK(a >= 0);
   CHECK(m.create_camera("serial-A", "camera/FakeA") == -1);
   CHECK(m.create_camera("serial-A", "fake_b") >= 0);  // same id, independent backend
-  CHECK(m.create_camera("0007") >= 0);  // exact opaque spelling is not normalized
+  CHECK(m.create_camera("0007") >= 0);                // exact opaque spelling is not normalized
   CHECK(m.create_camera(7) >= 0);
   CHECK(m.create_camera("7") == -1);  // numeric and string overload share duplicate checks
   CHECK(m.destroy_camera(a));
@@ -363,8 +363,8 @@ void data_callbacks_and_error_teardown()
   callbacks.error = [&] { ++errors; };
   CHECK(m.register_data_callbacks(i, callbacks));
   CHECK(m.start_camera(i));
-  CHECK(images == 1 && motion == 1 && pose == 1 && metadata == 1 && info == 1 &&
-        clouds == 1 && errors == 1);
+  CHECK(images == 1 && motion == 1 && pose == 1 && metadata == 1 && info == 1 && clouds == 1 &&
+        errors == 1);
   auto events = fake_events::take();
   CHECK(contains(events, "fake_a param serial=serial-A heap=/test/heap buffers=3 accel=1"));
   CHECK(contains(events, "fake_a stream stream1 source=color"));
@@ -404,9 +404,9 @@ void manual_plugin_names_and_resolve_backend()
     CHECK(m.resolve_backend("") == "fake_a");
     CHECK(m.resolve_backend("fake_a") == "fake_a");
     CHECK(m.resolve_backend("camera/FakeA") == "fake_a");
-    CHECK(m.resolve_backend("fake_b").empty());          // not loaded (manual list)
+    CHECK(m.resolve_backend("fake_b").empty());  // not loaded (manual list)
     CHECK(m.resolve_backend("camera/FakeB").empty());
-    CHECK(m.resolve_backend("FAKE_A").empty());          // exact, case-sensitive
+    CHECK(m.resolve_backend("FAKE_A").empty());  // exact, case-sensitive
     CHECK(m.resolve_backend("camera/fakea").empty());
     CHECK(m.resolve_backend("nope").empty());
     const int a0 = m.create_camera(0, "camera/FakeA");
@@ -432,8 +432,8 @@ void manual_plugin_names_and_resolve_backend()
     CHECK(m.resolve_backend("camera/fakeb").empty());
     CHECK(m.create_camera(5, "camera/fakeb") == -1);
   }
-  for (const auto & names : {std::vector<std::string>{"FAKE_A"},
-           std::vector<std::string>{"fake_b", "FAKE_A"}}) {
+  for (const auto & names :
+      {std::vector<std::string>{"FAKE_A"}, std::vector<std::string>{"fake_b", "FAKE_A"}}) {
     // A wrong-case request must fail before even the correctly spelled backend is loaded.
     fake_events::take();
     CameraManager m(names, box.plugin_paths());
@@ -534,8 +534,7 @@ void lifecycle_and_frames()
 void init_and_start_failures()
 {
   const std::pair<const char *, const char *> failures[] = {
-      {"FAKE_CAMERA_FAKE_A_INIT", "fail"},
-      {"FAKE_CAMERA_FAKE_A_START", "fail"},
+      {"FAKE_CAMERA_FAKE_A_INIT", "fail"}, {"FAKE_CAMERA_FAKE_A_START", "fail"},
       {"FAKE_CAMERA_FAKE_A_START", "throw"},  // isolated, reported as a failure
   };
   for (const auto & [knob, mode] : failures) {
@@ -552,7 +551,7 @@ void init_and_start_failures()
     CHECK(!m.start_camera(i));
     const auto events = fake_events::take();
     CHECK(contains(events, "fake_a stop 0"));  // a partial start is released
-    CHECK(!contains(events, "cb dtor"));      // the callback stays registered...
+    CHECK(!contains(events, "cb dtor"));       // the callback stays registered...
     ::unsetenv(knob);
     CHECK(m.start_camera(i));  // ...so a retry delivers to it
     CHECK(frames == 1);
@@ -585,14 +584,23 @@ void malformed_configs_rejected()
       {"missing height", [](Config & c) { c.stream_heights.clear(); }},
       {"extra fps", [](Config & c) { c.stream_fps.push_back(30); }},
       {"missing type", [](Config & c) { c.stream_type.clear(); }},
-      {"partial sources", [](Config & c) { c = two_streams(); c.stream_sources = {"color"}; }},
+      {"partial sources",
+          [](Config & c) {
+            c = two_streams();
+            c.stream_sources = {"color"};
+          }},
       {"extra sources", [](Config & c) { c.stream_sources = {"color", "depth"}; }},
-      {"invalid type", [](Config & c) { c.stream_type[0] = static_cast<qrb_camera::StreamType>(7); }},
+      {"invalid type",
+          [](Config & c) { c.stream_type[0] = static_cast<qrb_camera::StreamType>(7); }},
       {"zero width", [](Config & c) { c.stream_widths[0] = 0; }},
       {"zero height", [](Config & c) { c.stream_heights[0] = 0; }},
       {"zero fps", [](Config & c) { c.stream_fps[0] = 0; }},
       {"empty name", [](Config & c) { c.stream_names[0].clear(); }},
-      {"duplicate name", [](Config & c) { c = two_streams(); c.stream_names[1] = "stream1"; }},
+      {"duplicate name",
+          [](Config & c) {
+            c = two_streams();
+            c.stream_names[1] = "stream1";
+          }},
   };
   for (const auto & [name, mutate] : cases) {
     Config c = one_stream(1920, 1080);
@@ -886,7 +894,8 @@ int main()
   run("default incompatible (ABI): fails", default_incompatible_fails);
   run("old camera interface major: rejected before construction", old_interface_is_rejected);
   run("opaque string ids and shared duplicate checks", opaque_device_ids);
-  run("small-data forwarding, exception isolation, error teardown", data_callbacks_and_error_teardown);
+  run("small-data forwarding, exception isolation, error teardown",
+      data_callbacks_and_error_teardown);
   run("manual backends replace the configuration", manual_replaces_configuration);
   run("manual plugin names, resolve_backend exact lookup", manual_plugin_names_and_resolve_backend);
   run("no configuration: all compatible backends", no_configuration_loads_all);

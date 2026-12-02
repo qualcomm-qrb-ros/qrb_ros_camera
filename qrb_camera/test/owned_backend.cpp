@@ -96,8 +96,10 @@ public:
       layout_ = qrb_camera::image_layout(track.width, track.height, track.format);
       const uint32_t count = std::max<uint32_t>(1, std::min<uint32_t>(camera.buffer_count, 4));
       // Two independent owners: releasing every image lease never closes a cloud fd.
-      image_pool_ = std::make_unique<qrb_camera::DmaBufferPool>(camera.dma_heap, layout_.size, count);
-      cloud_pool_ = std::make_unique<qrb_camera::DmaBufferPool>(camera.dma_heap, kCloudBytes, count);
+      image_pool_ =
+          std::make_unique<qrb_camera::DmaBufferPool>(camera.dma_heap, layout_.size, count);
+      cloud_pool_ =
+          std::make_unique<qrb_camera::DmaBufferPool>(camera.dma_heap, kCloudBytes, count);
     } catch (const std::exception &) {
       image_pool_.reset();
       cloud_pool_.reset();
@@ -140,11 +142,15 @@ private:
     }
     const std::size_t image_used = static_cast<std::size_t>(layout_.stride) * stream_.height;
     image->write_cpu(image_used, [](uint8_t * out, std::size_t used) {
-      for (std::size_t i = 0; i < used; ++i) { out[i] = pattern(kImageSeed, i); }
+      for (std::size_t i = 0; i < used; ++i) {
+        out[i] = pattern(kImageSeed, i);
+      }
     });
     const std::size_t cloud_used = static_cast<std::size_t>(kCloudWidth) * kCloudPointStep;
     cloud->write_cpu(cloud_used, [](uint8_t * out, std::size_t used) {
-      for (std::size_t i = 0; i < used; ++i) { out[i] = pattern(kCloudSeed, i); }
+      for (std::size_t i = 0; i < used; ++i) {
+        out[i] = pattern(kCloudSeed, i);
+      }
     });
 
     qrb_camera::CameraIntrinsicParam intrinsic;

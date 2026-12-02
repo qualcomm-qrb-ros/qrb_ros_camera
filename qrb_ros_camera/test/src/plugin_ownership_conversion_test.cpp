@@ -23,10 +23,6 @@
 // NOT be linked into this executable. libqrb_camera and the camera_node library (which owns
 // the make_image / make_pointcloud deleters) are linked, so they stay loaded.
 
-#include "qrb_ros_camera/frame_conversion.hpp"
-#include "qrb_camera/camera_manager.hpp"
-#include "qrb_camera/dma_buffer_pool.hpp"
-
 #include <dirent.h>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -46,6 +42,10 @@
 #include <string>
 #include <system_error>
 #include <vector>
+
+#include "qrb_camera/camera_manager.hpp"
+#include "qrb_camera/dma_buffer_pool.hpp"
+#include "qrb_ros_camera/frame_conversion.hpp"
 
 #ifndef OWNED_BACKEND_LIBRARY
 #error "OWNED_BACKEND_LIBRARY must be the absolute path of the owned backend test plugin library"
@@ -100,13 +100,21 @@ int fd_count()
     throw std::system_error(errno, std::generic_category(), "opendir /proc/self/fd");
   }
   int count = 0;
-  while (readdir(dir) != nullptr) { ++count; }
+  while (readdir(dir) != nullptr) {
+    ++count;
+  }
   closedir(dir);
   return count;
 }
 
-bool fd_open(int fd) { return fd >= 0 && fcntl(fd, F_GETFD) != -1; }
-bool fd_closed(int fd) { return fd >= 0 && fcntl(fd, F_GETFD) == -1 && errno == EBADF; }
+bool fd_open(int fd)
+{
+  return fd >= 0 && fcntl(fd, F_GETFD) != -1;
+}
+bool fd_closed(int fd)
+{
+  return fd >= 0 && fcntl(fd, F_GETFD) == -1 && errno == EBADF;
+}
 
 bool is_dmabuf(int fd)
 {
@@ -118,7 +126,9 @@ bool is_dmabuf(int fd)
 
 // Maps the retained transport buffer through its own API, checks the pattern in place under
 // a CPU sync (nothing is copied out), and unmaps it again.
-void verify_dmabuf(lib_mem_dmabuf::DmaBuffer & buffer, std::size_t used, uint32_t seed,
+void verify_dmabuf(lib_mem_dmabuf::DmaBuffer & buffer,
+    std::size_t used,
+    uint32_t seed,
     const char * what)
 {
   CHECK(buffer.addr() == nullptr && buffer.map() && buffer.addr() != nullptr,
@@ -128,7 +138,9 @@ void verify_dmabuf(lib_mem_dmabuf::DmaBuffer & buffer, std::size_t used, uint32_
   std::size_t bad = size;
   const bool synced = buffer.sync_start();
   for (std::size_t i = 0; synced && i < size && bad == size; ++i) {
-    if (data[i] != (i < used ? pattern(seed, i) : 0)) { bad = i; }
+    if (data[i] != (i < used ? pattern(seed, i) : 0)) {
+      bad = i;
+    }
   }
   const bool ended = synced && buffer.sync_end();
   const bool unmapped = buffer.unmap();
@@ -146,7 +158,9 @@ struct FileId
 
 FileId file_id(const std::string & path)
 {
-  struct stat st{};
+  struct stat st
+  {
+  };
   if (::stat(path.c_str(), &st) != 0) {
     throw std::system_error(errno, std::generic_category(), "stat " + path);
   }
@@ -161,16 +175,20 @@ bool mapped_by_phdr(const std::string & path)
     FileId id;
     bool found;
   } query{file_id(path), false};
-  dl_iterate_phdr([](dl_phdr_info * info, size_t, void * data) {
-    auto * q = static_cast<Query *>(data);
-    struct stat st{};
-    if (info->dlpi_name != nullptr && info->dlpi_name[0] != '\0' &&
-        ::stat(info->dlpi_name, &st) == 0 && st.st_dev == q->id.dev && st.st_ino == q->id.ino) {
-      q->found = true;
-      return 1;
-    }
-    return 0;
-  }, &query);
+  dl_iterate_phdr(
+      [](dl_phdr_info * info, size_t, void * data) {
+        auto * q = static_cast<Query *>(data);
+        struct stat st
+        {
+        };
+        if (info->dlpi_name != nullptr && info->dlpi_name[0] != '\0' &&
+            ::stat(info->dlpi_name, &st) == 0 && st.st_dev == q->id.dev && st.st_ino == q->id.ino) {
+          q->found = true;
+          return 1;
+        }
+        return 0;
+      },
+      &query);
   return query.found;
 }
 
@@ -192,15 +210,17 @@ bool loaded_with_prefix(const char * prefix)
     const char * prefix;
     bool found;
   } query{prefix, false};
-  dl_iterate_phdr([](dl_phdr_info * info, size_t, void * data) {
-    auto * q = static_cast<Query *>(data);
-    if (info->dlpi_name != nullptr &&
-        fs::path(info->dlpi_name).filename().string().rfind(q->prefix, 0) == 0) {
-      q->found = true;
-      return 1;
-    }
-    return 0;
-  }, &query);
+  dl_iterate_phdr(
+      [](dl_phdr_info * info, size_t, void * data) {
+        auto * q = static_cast<Query *>(data);
+        if (info->dlpi_name != nullptr &&
+            fs::path(info->dlpi_name).filename().string().rfind(q->prefix, 0) == 0) {
+          q->found = true;
+          return 1;
+        }
+        return 0;
+      },
+      &query);
   return query.found;
 }
 
@@ -224,8 +244,12 @@ public:
 
   ~Scratch()
   {
-    for (auto it = files_.rbegin(); it != files_.rend(); ++it) { ::unlink(it->c_str()); }
-    for (auto it = dirs_.rbegin(); it != dirs_.rend(); ++it) { ::rmdir(it->c_str()); }
+    for (auto it = files_.rbegin(); it != files_.rend(); ++it) {
+      ::unlink(it->c_str());
+    }
+    for (auto it = dirs_.rbegin(); it != dirs_.rend(); ++it) {
+      ::rmdir(it->c_str());
+    }
   }
 
   Scratch(const Scratch &) = delete;
@@ -264,19 +288,30 @@ private:
 std::string yaml_quoted(const std::string & value)
 {
   std::string out = "'";
-  for (char c : value) { out += c == '\'' ? std::string("''") : std::string(1, c); }
+  for (char c : value) {
+    out += c == '\'' ? std::string("''") : std::string(1, c);
+  }
   return out + "'";
 }
 
 std::string manifest()
 {
-  return std::string("plugins:\n"
-                     "  - name: camera/") + OWNED_STR_(OWNED_BACKEND_CLASS) + "\n"
-         "    class: owned_camera::" + OWNED_STR_(OWNED_BACKEND_CLASS) + "\n"
+  return std::string(
+             "plugins:\n"
+             "  - name: camera/") +
+         OWNED_STR_(OWNED_BACKEND_CLASS) +
+         "\n"
+         "    class: owned_camera::" +
+         OWNED_STR_(OWNED_BACKEND_CLASS) +
+         "\n"
          "    base: qrb_camera::ICameraBackend\n"
-         "    library: " + yaml_quoted(kLibrary) + "\n"
+         "    library: " +
+         yaml_quoted(kLibrary) +
+         "\n"
          "    domain: camera\n"
-         "    backend: " + kBackend + "\n"
+         "    backend: " +
+         kBackend +
+         "\n"
          "    origin: qcom\n"
          "    capabilities: []\n";
 }
@@ -337,14 +372,17 @@ int run()
     std::vector<std::unique_ptr<qrb_camera::CameraFrame>> frames;
     std::vector<qrb_camera::CameraPointCloud> clouds;
     CHECK(manager.register_callback(index,
-        [&frames](std::unique_ptr<qrb_camera::CameraFrame> f) { frames.push_back(std::move(f)); }),
+              [&frames](
+                  std::unique_ptr<qrb_camera::CameraFrame> f) { frames.push_back(std::move(f)); }),
         "register_callback");
     qrb_camera::CameraDataCallbacks callbacks;
-    callbacks.pointcloud = [&clouds](const qrb_camera::CameraPointCloud & c) { clouds.push_back(c); };
+    callbacks.pointcloud = [&clouds](
+                               const qrb_camera::CameraPointCloud & c) { clouds.push_back(c); };
     CHECK(manager.register_data_callbacks(index, std::move(callbacks)), "register_data_callbacks");
     CHECK(manager.start_camera(index), "start_camera (plugin init/emit) failed");
     CHECK(frames.size() == 1 && frames[0] != nullptr && frames[0]->buffer_owner &&
-        frames[0]->intrinsics, "owned image frame not delivered once");
+              frames[0]->intrinsics,
+        "owned image frame not delivered once");
     CHECK(clouds.size() == 1 && clouds[0].buffer_owner, "owned point cloud not delivered once");
     image_fd = frames[0]->fd;
     cloud_fd = clouds[0].fd;
@@ -354,23 +392,24 @@ int run()
     // Convert while the plugin is still loaded, exactly as the camera node does.
     auto image = qrb_ros::camera::make_image(*frames[0], "owned_optical_frame", 0);
     CHECK(image && image->dmabuf && image->dmabuf->fd() == image_fd &&
-        static_cast<uint64_t>(image->dmabuf->size()) == layout.size &&
-        image->width == static_cast<int>(kWidth) && image->height == static_cast<int>(kHeight) &&
-        image->encoding == "rgb8" && image->header.frame_id == "owned_optical_frame" &&
-        image->header.stamp.sec == kStamp / 1000000000LL &&
-        image->header.stamp.nanosec == static_cast<uint32_t>(kStamp % 1000000000LL),
+              static_cast<uint64_t>(image->dmabuf->size()) == layout.size &&
+              image->width == static_cast<int>(kWidth) &&
+              image->height == static_cast<int>(kHeight) && image->encoding == "rgb8" &&
+              image->header.frame_id == "owned_optical_frame" &&
+              image->header.stamp.sec == kStamp / 1000000000LL &&
+              image->header.stamp.nanosec == static_cast<uint32_t>(kStamp % 1000000000LL),
         "make_image result mismatch");
     auto cloud = qrb_ros::camera::make_pointcloud(clouds[0], "owned_points", 0);
     CHECK(cloud && cloud->data_fd && cloud->data_fd->fd() == cloud_fd &&
-        static_cast<std::size_t>(cloud->data_fd->size()) == kCloudUsed &&
-        cloud->width == 16 && cloud->height == 1 && cloud->point_step == 12 &&
-        cloud->row_step == kCloudUsed && cloud->fields.size() == 3 &&
-        cloud->header.frame_id == "owned_points" &&
-        cloud->header.stamp.nanosec == static_cast<uint32_t>(kStamp % 1000000000LL),
+              static_cast<std::size_t>(cloud->data_fd->size()) == kCloudUsed &&
+              cloud->width == 16 && cloud->height == 1 && cloud->point_step == 12 &&
+              cloud->row_step == kCloudUsed && cloud->fields.size() == 3 &&
+              cloud->header.frame_id == "owned_points" &&
+              cloud->header.stamp.nanosec == static_cast<uint32_t>(kStamp % 1000000000LL),
         "make_pointcloud result mismatch");
     const auto info = qrb_ros::camera::make_camera_info(*frames[0]->intrinsics);
-    CHECK(info.width == kWidth && info.height == kHeight && info.k[2] == 31.5 &&
-        info.d.size() == 5, "make_camera_info result mismatch");
+    CHECK(info.width == kWidth && info.height == kHeight && info.k[2] == 31.5 && info.d.size() == 5,
+        "make_camera_info result mismatch");
 
     // Retain only the converted transport buffers; drop the frame structs and messages.
     image_buffer = image->dmabuf;
@@ -394,7 +433,7 @@ int run()
 
   // The plugin's code is gone: only core, camera_node, lib_mem_dmabuf and test code run.
   CHECK(fd_open(image_fd) && is_dmabuf(image_fd) && image_buffer->fd() == image_fd &&
-      fd_open(cloud_fd) && is_dmabuf(cloud_fd) && cloud_buffer->fd() == cloud_fd,
+            fd_open(cloud_fd) && is_dmabuf(cloud_fd) && cloud_buffer->fd() == cloud_fd,
       "retained DmaBuffer fd invalid after unload");
   verify_dmabuf(*image_buffer, image_used, kImageSeed, "image DmaBuffer after unload");
   verify_dmabuf(*cloud_buffer, kCloudUsed, kCloudSeed, "cloud DmaBuffer after unload");

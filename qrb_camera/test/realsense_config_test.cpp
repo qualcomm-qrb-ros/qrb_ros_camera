@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: BSD-3-Clause-Clear
-#include "qrb_camera/realsense_support.hpp"
-
 #include <iostream>
 #include <stdexcept>
+
+#include "qrb_camera/realsense_support.hpp"
 
 namespace
 {
 void check(bool ok, const char * message)
 {
-  if (!ok) { throw std::runtime_error(message); }
+  if (!ok) {
+    throw std::runtime_error(message);
+  }
 }
-}
+}  // namespace
 
 int main()
 {
   try {
     qrb_camera::CameraParam native;
     native.track_params = {
-        {640, 480, 30, "rgb8", 0, "color", "color"},
-        {640, 480, 30, "16UC1", 0, "depth", "depth"}};
+        {640, 480, 30, "rgb8", 0, "color", "color"}, {640, 480, 30, "16UC1", 0, "depth", "depth"}};
     const auto valid = [](const qrb_camera::CameraParam & param) {
       return qrb_camera::realsense::validate_options(param).empty();
     };
@@ -31,25 +32,35 @@ int main()
     auto invalid = native;
     invalid.track_params[0].source = "infrared1";
     check(!valid(invalid), "infrared RGB accepted");
-    invalid = native; invalid.track_params[1].format = "mono16";
+    invalid = native;
+    invalid.track_params[1].format = "mono16";
     check(!valid(invalid), "non-Z16 depth accepted");
-    invalid = native; invalid.track_params[0].source = "unknown";
+    invalid = native;
+    invalid.track_params[0].source = "unknown";
     check(!valid(invalid), "unknown source accepted");
-    invalid = native; invalid.track_params[0].width = 0;
+    invalid = native;
+    invalid.track_params[0].width = 0;
     check(!valid(invalid), "zero width accepted");
-    invalid = native; invalid.track_params[0].height = 0;
+    invalid = native;
+    invalid.track_params[0].height = 0;
     check(!valid(invalid), "zero height accepted");
-    invalid = native; invalid.track_params[0].frame_rate = 241;
+    invalid = native;
+    invalid.track_params[0].frame_rate = 241;
     check(!valid(invalid), "invalid fps accepted");
-    invalid = native; invalid.track_params[1] = invalid.track_params[0];
+    invalid = native;
+    invalid.track_params[1] = invalid.track_params[0];
     check(!valid(invalid), "duplicate source/name accepted");
-    invalid = native; invalid.buffer_count = 0;
+    invalid = native;
+    invalid.buffer_count = 0;
     check(!valid(invalid), "empty pool accepted");
-    invalid = native; invalid.buffer_count = 65;
+    invalid = native;
+    invalid.buffer_count = 65;
     check(!valid(invalid), "oversized pool accepted");
-    invalid = native; invalid.dma_heap.clear();
+    invalid = native;
+    invalid.dma_heap.clear();
     check(!valid(invalid), "empty DMA heap path accepted");
-    invalid = native; invalid.snapshot_params.push_back(invalid.track_params[0]);
+    invalid = native;
+    invalid.snapshot_params.push_back(invalid.track_params[0]);
     check(!valid(invalid), "snapshot stream accepted");
     auto motion = qrb_camera::CameraParam{};
     motion.realsense.enable_accel = true;

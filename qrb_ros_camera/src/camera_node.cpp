@@ -88,7 +88,8 @@ void CameraNode::open_camera()
   // default and index vs device-id selection.
   const std::string target = manager_->resolve_backend(backend);
   if (target.empty()) {
-    throw std::runtime_error("QRB Camera Node: camera backend '" +
+    throw std::runtime_error(
+        "QRB Camera Node: camera backend '" +
         (backend.empty() ? manager_->default_backend() + "' (default)" : backend + "'") +
         " is not loaded (see the CameraManager summary above; pluginlib-detect -d camera "
         "shows the installed backends)");
@@ -117,8 +118,9 @@ void CameraNode::open_camera()
       }
       if (camera_id >= devices.size()) {
         throw std::runtime_error("QRB Camera Node: RealSense camera_id " +
-            std::to_string(camera_id) + " out of range (" + std::to_string(devices.size()) +
-            " device(s) listed); set serial_number or a valid camera_id");
+                                 std::to_string(camera_id) + " out of range (" +
+                                 std::to_string(devices.size()) +
+                                 " device(s) listed); set serial_number or a valid camera_id");
       }
       device = devices[camera_id].id;
       RCLCPP_INFO(this->get_logger(), "RealSense camera_id %u -> device '%s' (%s)", camera_id,
@@ -138,7 +140,8 @@ void CameraNode::open_camera()
   const std::string actual = manager_->camera_backend(camera_index_);
   if (actual != target) {
     throw std::runtime_error("QRB Camera Node: backend '" + actual + "' opened for '" +
-        (backend.empty() ? std::string("<default>") : backend) + "', expected '" + target + "'");
+                             (backend.empty() ? std::string("<default>") : backend) +
+                             "', expected '" + target + "'");
   }
   if (!configure_->init_streams(actual)) {
     RCLCPP_ERROR(this->get_logger(), "QRB Camera Node configure fail...");
@@ -317,7 +320,8 @@ void CameraNode::show_fps(const std::string & name,
 
     RCLCPP_INFO(this->get_logger(),
         "name: %s, fmt %s, w x h[%d x %d], stride x slice[%d x %d] "
-        "frame_id %d, frameCnt %" PRId64 ", "
+        "frame_id %d, frameCnt %" PRId64
+        ", "
         "Fps: %.4lf, ts %" PRIu64 " ns, latency %" PRId64 " us",
         name.c_str(), format.c_str(), width, height, stride, slice, frame_id, frame_count, fps,
         current_frame_timestamp, average_latency);
@@ -381,8 +385,9 @@ void CameraNode::publish_realsense_image(int stream_index,
     std::unique_ptr<qrb_camera::CameraFrame> frame)
 {
   try {
-    if (!frame->buffer_owner || (frame->intrinsics && (frame->intrinsics->width != frame->width ||
-                                                          frame->intrinsics->height != frame->height))) {
+    if (!frame->buffer_owner ||
+        (frame->intrinsics && (frame->intrinsics->width != frame->width ||
+                                  frame->intrinsics->height != frame->height))) {
       throw std::runtime_error("RealSense frame missing ownership or mismatched intrinsics");
     }
     std::unique_ptr<CAMERA_INFO_TOPIC_TYPE> info;
@@ -398,7 +403,8 @@ void CameraNode::publish_realsense_image(int stream_index,
     if (info) {
       info->header = msg->header;
     }
-    if (depth_scale_publishers_[stream_index] && depth_scales_[stream_index] != frame->depth_scale) {
+    if (depth_scale_publishers_[stream_index] &&
+        depth_scales_[stream_index] != frame->depth_scale) {
       if (!std::isfinite(frame->depth_scale) || frame->depth_scale <= 0) {
         throw std::runtime_error("invalid RealSense depth scale");
       }
@@ -426,8 +432,9 @@ std::unique_ptr<qrb_ros::transport::type::Image> CameraNode::convert_camera_fram
     if (get_clock()->ros_time_is_active()) {
       offset = now().nanoseconds() - frame->arrival_timestamp;
     }
-    const auto frame_id = "cam" + std::to_string(configure_->get_camera_param().camera_id) +
-        "_" + (frame->coordinate_stream.empty() ? frame->stream_name : frame->coordinate_stream) +
+    const auto frame_id =
+        "cam" + std::to_string(configure_->get_camera_param().camera_id) + "_" +
+        (frame->coordinate_stream.empty() ? frame->stream_name : frame->coordinate_stream) +
         "_optical_frame";
     return make_image(*frame, frame_id, offset);
   }

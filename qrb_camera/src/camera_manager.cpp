@@ -241,8 +241,8 @@ CameraManager::CameraManager(std::vector<std::string> manual_backends,
         const auto plan = registry_.plan(traits::base_class, traits::domain, {name});
         for (const auto & info : plan.plugins) {
           if (backend_name(info) != name) {
-            throw std::runtime_error("camera backend '" + name +
-                "' does not exactly match '" + backend_name(info) + "'");
+            throw std::runtime_error("camera backend '" + name + "' does not exactly match '" +
+                                     backend_name(info) + "'");
           }
         }
       }
@@ -502,8 +502,7 @@ bool CameraManager::set_camera_parameter(int index, CameraConfigure & param)
   std::string error;
   if (!validate_config(param, error)) {
     // The previous parameters, if any, stay in effect.
-    log("ERROR", "set_camera_parameter: invalid configuration for camera " + s->id + ": " +
-                     error);
+    log("ERROR", "set_camera_parameter: invalid configuration for camera " + s->id + ": " + error);
     return false;
   }
   s->param = std::make_shared<CameraConfigure>(param);
@@ -588,8 +587,7 @@ bool CameraManager::start_camera(int index)
     failure = "threw an unknown exception";
   }
   if (!failure.empty()) {
-    log("ERROR", "start_camera: camera " + s->id + " on backend '" + s->backend + "': " +
-                     failure);
+    log("ERROR", "start_camera: camera " + s->id + " on backend '" + s->backend + "': " + failure);
     // Release whatever a partial start acquired (stop_camera() is idle-safe). The
     // callbacks stay registered, so start_camera() may be retried once that cleanup
     // succeeded; otherwise stop_camera() is needed first.

@@ -84,7 +84,7 @@ struct CameraCalibration
 {
   std::string from_stream;
   std::string to_stream;
-  double rotation[9]{};  // SDK column-major, p_to = R * p_from + translation.
+  double rotation[9]{};     // SDK column-major, p_to = R * p_from + translation.
   double translation[3]{};  // metres
 };
 

@@ -13,12 +13,11 @@
 // enumeration order cannot select another camera. No hot-plug or reconnection: a device
 // connected after probe() needs a new CameraManager.
 
-#include <librealsense2/rs.hpp>
-
 #include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <iostream>
+#include <librealsense2/rs.hpp>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -75,21 +74,21 @@ public:
         }
         const std::string firmware = info_or_empty(device, RS2_CAMERA_INFO_FIRMWARE_VERSION);
         const std::string usb = info_or_empty(device, RS2_CAMERA_INFO_USB_TYPE_DESCRIPTOR);
-        std::string description = (model.empty() ? std::string("RealSense device") : model) +
-                                  " serial " + serial;
+        std::string description =
+            (model.empty() ? std::string("RealSense device") : model) + " serial " + serial;
         if (!firmware.empty()) {
           description += " fw " + firmware;
         }
         if (!usb.empty()) {
           description += " usb " + usb;
         }
-        devices.push_back({serial, info_or_empty(device, RS2_CAMERA_INFO_PHYSICAL_PORT),
-            description});
+        devices.push_back(
+            {serial, info_or_empty(device, RS2_CAMERA_INFO_PHYSICAL_PORT), description});
       }
     } catch (const rs2::error & error) {
-      return plugin_discovery::ProbeResult::fault(
-          std::string("RealSense device query failed: ") + error.what() + " (" +
-          error.get_failed_function() + ")");
+      return plugin_discovery::ProbeResult::fault(std::string("RealSense device query failed: ") +
+                                                  error.what() + " (" +
+                                                  error.get_failed_function() + ")");
     } catch (const std::exception & error) {
       return plugin_discovery::ProbeResult::fault(
           std::string("RealSense device query failed: ") + error.what());
@@ -97,7 +96,8 @@ public:
     if (devices.empty()) {
       if (without_serial > 0) {
         return plugin_discovery::ProbeResult::fault(std::to_string(without_serial) +
-            " RealSense device(s) found but none reports a serial number");
+                                                    " RealSense device(s) found but none reports a "
+                                                    "serial number");
       }
       return plugin_discovery::ProbeResult::fault(
           "no RealSense device connected (check the USB connection and the device permissions)");
@@ -117,8 +117,7 @@ public:
   {
     const auto found = std::find(serials_.begin(), serials_.end(), device.id);
     if (device.id.empty() || found == serials_.end()) {
-      throw std::invalid_argument("RealSense serial '" + device.id +
-                                  "' was not listed by probe()");
+      throw std::invalid_argument("RealSense serial '" + device.id + "' was not listed by probe()");
     }
     const auto index = static_cast<uint32_t>(found - serials_.begin());
     return std::make_unique<RealSenseCamera>(index, device.id);

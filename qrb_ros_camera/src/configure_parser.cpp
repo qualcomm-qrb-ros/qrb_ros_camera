@@ -76,11 +76,11 @@ bool ConfigureParser::init_selection()
             "camera_type (deprecated) must be qcarcam or realsense; use camera_backend");
       }
       if (!backend.empty() && backend != legacy) {
-        throw std::invalid_argument("camera_type '" + legacy +
-            "' conflicts with camera_backend '" + backend + "'");
+        throw std::invalid_argument(
+            "camera_type '" + legacy + "' conflicts with camera_backend '" + backend + "'");
       }
-      RCLCPP_WARN(node_handler_->get_logger(),
-          "camera_type is deprecated, use camera_backend:=%s", legacy.c_str());
+      RCLCPP_WARN(node_handler_->get_logger(), "camera_type is deprecated, use camera_backend:=%s",
+          legacy.c_str());
     }
     camera_backend_ = backend.empty() ? legacy : backend;
 
@@ -206,8 +206,7 @@ void ConfigureParser::parse_realsense_streams()
     throw std::invalid_argument("align_to must be empty, depth or color");
   }
   options.depth_spatial_filter = node_handler_->declare_parameter("depth_spatial_filter", false);
-  options.depth_temporal_filter =
-      node_handler_->declare_parameter("depth_temporal_filter", false);
+  options.depth_temporal_filter = node_handler_->declare_parameter("depth_temporal_filter", false);
   options.depth_hole_filling = node_handler_->declare_parameter("depth_hole_filling", false);
   if (camera_.stream_size == 0 && !options.enable_accel && !options.enable_gyro &&
       !options.enable_pose) {

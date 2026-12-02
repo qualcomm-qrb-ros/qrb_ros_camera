@@ -1,7 +1,4 @@
 // SPDX-License-Identifier: BSD-3-Clause-Clear
-#include "qrb_ros_camera/frame_conversion.hpp"
-#include "qrb_camera/realsense_support.hpp"
-
 #include <tf2/LinearMath/Matrix3x3.h>
 #include <tf2/LinearMath/Quaternion.h>
 
@@ -11,10 +8,14 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "qrb_camera/realsense_support.hpp"
+#include "qrb_ros_camera/frame_conversion.hpp"
+
 namespace qrb_ros::camera
 {
 std_msgs::msg::Header make_data_header(const qrb_camera::CameraDataStamp & stamp,
-    const std::string & frame_id, int64_t time_offset)
+    const std::string & frame_id,
+    int64_t time_offset)
 {
   if ((time_offset > 0 && stamp.timestamp > INT64_MAX - time_offset) ||
       (time_offset < 0 && stamp.timestamp < INT64_MIN - time_offset)) {
@@ -32,12 +33,15 @@ std_msgs::msg::Header make_data_header(const qrb_camera::CameraDataStamp & stamp
 }
 
 sensor_msgs::msg::Imu make_motion(const qrb_camera::CameraMotion & frame,
-    const std::string & frame_id, int64_t time_offset)
+    const std::string & frame_id,
+    int64_t time_offset)
 {
   sensor_msgs::msg::Imu result;
   result.header = make_data_header(frame.stamp, frame_id, time_offset);
   for (auto value : frame.xyz) {
-    if (!std::isfinite(value)) { throw std::invalid_argument("nonfinite motion sample"); }
+    if (!std::isfinite(value)) {
+      throw std::invalid_argument("nonfinite motion sample");
+    }
   }
   result.orientation_covariance[0] = -1;
   result.angular_velocity_covariance[0] = -1;
@@ -59,16 +63,21 @@ sensor_msgs::msg::Imu make_motion(const qrb_camera::CameraMotion & frame,
 }
 
 geometry_msgs::msg::PoseStamped make_pose(const qrb_camera::CameraPose & frame,
-    const std::string & frame_id, int64_t time_offset)
+    const std::string & frame_id,
+    int64_t time_offset)
 {
   geometry_msgs::msg::PoseStamped result;
   result.header = make_data_header(frame.stamp, frame_id, time_offset);
   for (auto value : frame.translation) {
-    if (!std::isfinite(value)) { throw std::invalid_argument("nonfinite pose translation"); }
+    if (!std::isfinite(value)) {
+      throw std::invalid_argument("nonfinite pose translation");
+    }
   }
   double norm = 0;
   for (auto value : frame.rotation) {
-    if (!std::isfinite(value)) { throw std::invalid_argument("nonfinite pose rotation"); }
+    if (!std::isfinite(value)) {
+      throw std::invalid_argument("nonfinite pose rotation");
+    }
     norm += value * value;
   }
   if (norm < 1e-12 || std::abs(norm - 1.0) > 0.01) {
@@ -95,11 +104,12 @@ std_msgs::msg::String make_metadata(const qrb_camera::CameraMetadata & metadata)
        << ",\"frame_number\":" << metadata.stamp.frame_number
        << ",\"timestamp_ns\":" << metadata.stamp.timestamp
        << ",\"arrival_timestamp_ns\":" << metadata.stamp.arrival_timestamp
-       << ",\"timestamp_domain\":" << quote(metadata.stamp.timestamp_domain)
-       << ",\"values\":{";
+       << ",\"timestamp_domain\":" << quote(metadata.stamp.timestamp_domain) << ",\"values\":{";
   bool first = true;
   for (const auto & value : metadata.values) {
-    if (!first) { json << ','; }
+    if (!first) {
+      json << ',';
+    }
     first = false;
     json << quote(value.first) << ':' << value.second;
   }
@@ -111,13 +121,18 @@ std_msgs::msg::String make_metadata(const qrb_camera::CameraMetadata & metadata)
 
 geometry_msgs::msg::TransformStamped make_calibration_transform(
     const qrb_camera::CameraCalibration & calibration,
-    const std::string & parent_frame, const std::string & child_frame)
+    const std::string & parent_frame,
+    const std::string & child_frame)
 {
   for (auto value : calibration.rotation) {
-    if (!std::isfinite(value)) { throw std::invalid_argument("nonfinite calibration rotation"); }
+    if (!std::isfinite(value)) {
+      throw std::invalid_argument("nonfinite calibration rotation");
+    }
   }
   for (auto value : calibration.translation) {
-    if (!std::isfinite(value)) { throw std::invalid_argument("nonfinite calibration translation"); }
+    if (!std::isfinite(value)) {
+      throw std::invalid_argument("nonfinite calibration translation");
+    }
   }
   const auto & r = calibration.rotation;
   // SDK is column-major and maps child coordinates into the parent: p_parent = R*p_child+t.
@@ -150,7 +165,9 @@ geometry_msgs::msg::TransformStamped make_calibration_transform(
 }
 
 std::unique_ptr<transport::type::PointCloud2> make_pointcloud(
-    const qrb_camera::CameraPointCloud & frame, const std::string & frame_id, int64_t time_offset)
+    const qrb_camera::CameraPointCloud & frame,
+    const std::string & frame_id,
+    int64_t time_offset)
 {
   const uint64_t row_min = static_cast<uint64_t>(frame.width) * frame.point_step;
   const uint64_t bytes = static_cast<uint64_t>(frame.row_step) * frame.height;
@@ -176,13 +193,13 @@ std::unique_ptr<transport::type::PointCloud2> make_pointcloud(
     field.count = 1;
     result->fields.push_back(field);
   }
-  result->data_fd = std::shared_ptr<lib_mem_dmabuf::DmaBuffer>(
-      new lib_mem_dmabuf::DmaBuffer(frame.fd, bytes),
-      [owner = frame.buffer_owner](lib_mem_dmabuf::DmaBuffer * buffer) mutable {
-        buffer->unmap();
-        delete buffer;
-        owner.reset();
-      });
+  result->data_fd =
+      std::shared_ptr<lib_mem_dmabuf::DmaBuffer>(new lib_mem_dmabuf::DmaBuffer(frame.fd, bytes),
+          [owner = frame.buffer_owner](lib_mem_dmabuf::DmaBuffer * buffer) mutable {
+            buffer->unmap();
+            delete buffer;
+            owner.reset();
+          });
   result->data_fd->set_auto_release(false);
   return result;
 }

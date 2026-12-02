@@ -39,23 +39,33 @@ public:
 
   void on_motion(const CameraMotion & frame) override
   {
-    if (callbacks_.motion) { invoke([&] { callbacks_.motion(frame); }); }
+    if (callbacks_.motion) {
+      invoke([&] { callbacks_.motion(frame); });
+    }
   }
   void on_pose(const CameraPose & frame) override
   {
-    if (callbacks_.pose) { invoke([&] { callbacks_.pose(frame); }); }
+    if (callbacks_.pose) {
+      invoke([&] { callbacks_.pose(frame); });
+    }
   }
   void on_frame_metadata(const CameraMetadata & metadata) override
   {
-    if (callbacks_.metadata) { invoke([&] { callbacks_.metadata(metadata); }); }
+    if (callbacks_.metadata) {
+      invoke([&] { callbacks_.metadata(metadata); });
+    }
   }
   void on_device_info(const CameraDeviceInfo & info) override
   {
-    if (callbacks_.device_info) { invoke([&] { callbacks_.device_info(info); }); }
+    if (callbacks_.device_info) {
+      invoke([&] { callbacks_.device_info(info); });
+    }
   }
   void on_pointcloud(const CameraPointCloud & frame) override
   {
-    if (callbacks_.pointcloud) { invoke([&] { callbacks_.pointcloud(frame); }); }
+    if (callbacks_.pointcloud) {
+      invoke([&] { callbacks_.pointcloud(frame); });
+    }
   }
 
   void on_error() override
@@ -86,7 +96,7 @@ public:
   }
 
 private:
-  template<class Callback>
+  template <class Callback>
   static void invoke(Callback && callback)
   {
     try {

@@ -9,7 +9,8 @@
 namespace qrb_ros::camera
 {
 std::unique_ptr<transport::type::Image> make_image(const qrb_camera::CameraFrame & frame,
-    const std::string & frame_id, int64_t time_offset)
+    const std::string & frame_id,
+    int64_t time_offset)
 {
   if (frame.fd < 0 || frame.size == 0 || frame.size > INT_MAX || frame.width == 0 ||
       frame.height == 0 || frame.width > INT_MAX || frame.height > INT_MAX) {
@@ -52,8 +53,10 @@ sensor_msgs::msg::CameraInfo make_camera_info(const qrb_camera::CameraIntrinsicP
   result.height = intrinsic.height;
   result.distortion_model = intrinsic.distortion_model;
   result.d = intrinsic.distortion_params;
-  std::copy(std::begin(intrinsic.camera_matrix), std::end(intrinsic.camera_matrix), result.k.begin());
-  std::copy(std::begin(intrinsic.projection_matrix), std::end(intrinsic.projection_matrix), result.p.begin());
+  std::copy(
+      std::begin(intrinsic.camera_matrix), std::end(intrinsic.camera_matrix), result.k.begin());
+  std::copy(std::begin(intrinsic.projection_matrix), std::end(intrinsic.projection_matrix),
+      result.p.begin());
   result.r[0] = result.r[4] = result.r[8] = 1.0;
   return result;
 }

@@ -11,16 +11,16 @@
 #include <climits>
 #include <cmath>
 #include <cstddef>
-#include <cstdio>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 #include <locale>
 #include <map>
 #include <mutex>
 #include <set>
-#include <stdexcept>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -40,10 +40,10 @@ constexpr uint32_t kMaxPointcloudEveryN = 1000;  // matches the ROS parameter li
 struct ProfileDesc
 {
   std::string sensor;
-  std::string source;    // color, depth, infrared1/2, fisheye1/2, confidence, accel, gyro, pose
-  std::string encoding;  // rgb8, bgr8, 16UC1, mono8, mono16 or "" if no supported mapping
+  std::string source;      // color, depth, infrared1/2, fisheye1/2, confidence, accel, gyro, pose
+  std::string encoding;    // rgb8, bgr8, 16UC1, mono8, mono16 or "" if no supported mapping
   std::string sdk_format;  // SDK format name, always present
-  int sdk_stream{0};     // rs2_stream value
+  int sdk_stream{0};       // rs2_stream value
   int sdk_stream_index{0};
   int sdk_format_id{0};  // rs2_format value
   int sensor_index{-1};  // position in device.query_sensors(); identifies the hardware clock
@@ -67,8 +67,8 @@ struct SelectedDesc
 
 struct MotionIntrinsicsDesc
 {
-  std::string name;      // accel or gyro
-  float data[12]{};      // 3x4 row-major, scale/cross-axis and bias in the last column
+  std::string name;  // accel or gyro
+  float data[12]{};  // 3x4 row-major, scale/cross-axis and bias in the last column
   float noise_variances[3]{};
   float bias_variances[3]{};
 };
@@ -83,17 +83,20 @@ struct DerivedDesc
 
 inline bool is_image_source(const std::string & source)
 {
-  return source == "color" || source == "depth" || source == "infrared1" ||
-         source == "infrared2" || source == "fisheye1" || source == "fisheye2" ||
-         source == "confidence";
+  return source == "color" || source == "depth" || source == "infrared1" || source == "infrared2" ||
+         source == "fisheye1" || source == "fisheye2" || source == "confidence";
 }
 
 // Encodings accepted per source. fisheye/confidence "mono8" resolves to whichever of
 // Y8 or RAW8 the device really advertises (see ProfileDesc::sdk_format_id).
 inline bool encoding_allowed(const std::string & source, const std::string & encoding)
 {
-  if (source == "color") { return encoding == "rgb8" || encoding == "bgr8"; }
-  if (source == "depth") { return encoding == "16UC1"; }
+  if (source == "color") {
+    return encoding == "rgb8" || encoding == "bgr8";
+  }
+  if (source == "depth") {
+    return encoding == "16UC1";
+  }
   if (source == "infrared1" || source == "infrared2") {
     return encoding == "mono8" || encoding == "mono16";
   }
@@ -115,14 +118,18 @@ inline std::string filtered_name(const std::string & stream_name)
 inline const StreamParam * find_stream(const CameraParam & param, const std::string & name)
 {
   for (const auto & stream : param.track_params) {
-    if (stream.name == name) { return &stream; }
+    if (stream.name == name) {
+      return &stream;
+    }
   }
   return nullptr;
 }
 inline const StreamParam * find_source(const CameraParam & param, const std::string & source)
 {
   for (const auto & stream : param.track_params) {
-    if (stream.source == source) { return &stream; }
+    if (stream.source == source) {
+      return &stream;
+    }
   }
   return nullptr;
 }
@@ -134,29 +141,38 @@ inline std::string validate_options(const CameraParam & param)
   if (!param.snapshot_params.empty() || !param.video_params.empty()) {
     return "RealSense supports track streams only";
   }
-  if (param.dma_heap.empty()) { return "empty DMA heap path"; }
+  if (param.dma_heap.empty()) {
+    return "empty DMA heap path";
+  }
   if (param.buffer_count == 0 || param.buffer_count > kMaxPoolBuffers) {
     return "buffer_count out of range";
   }
-  if (param.track_params.size() > kMaxImageStreams) { return "more than 8 image streams"; }
+  if (param.track_params.size() > kMaxImageStreams) {
+    return "more than 8 image streams";
+  }
   const bool motion = o.enable_accel || o.enable_gyro || o.enable_pose;
-  if (param.track_params.empty() && !motion) { return "no image or motion stream requested"; }
+  if (param.track_params.empty() && !motion) {
+    return "no image or motion stream requested";
+  }
   // Fixed ROS topic suffixes plus the data stream names; custom stream names must not hit them.
   const std::set<std::string> fixed_topics{"accel", "gyro", "pose", "pointcloud", "metadata",
       "device_info", "points", "pose_velocity", "pose_acceleration", "pose_details"};
   std::set<std::string> names = fixed_topics;
   std::set<std::string> sources;
   for (const auto & stream : param.track_params) {
-    if (!is_image_source(stream.source)) { return "unsupported stream source: " + stream.source; }
+    if (!is_image_source(stream.source)) {
+      return "unsupported stream source: " + stream.source;
+    }
     if (!encoding_allowed(stream.source, stream.format)) {
       return "format " + stream.format + " not supported for source " + stream.source;
     }
     if (stream.name.empty() || !names.insert(stream.name).second) {
       return "empty, reserved or duplicate stream name: " + stream.name;
     }
-    if (!sources.insert(stream.source).second) { return "duplicate source: " + stream.source; }
-    if (stream.width == 0 || stream.height == 0 || stream.width > 16384 ||
-        stream.height > 16384) {
+    if (!sources.insert(stream.source).second) {
+      return "duplicate source: " + stream.source;
+    }
+    if (stream.width == 0 || stream.height == 0 || stream.width > 16384 || stream.height > 16384) {
       return "invalid image dimensions for " + stream.name;
     }
     if (stream.frame_rate == 0 || stream.frame_rate > kMaxFps) {
@@ -176,15 +192,23 @@ inline std::string validate_options(const CameraParam & param)
       return "pointcloud_buffer_count out of range";
     }
     const auto * d = find_stream(param, o.pointcloud_depth_stream);
-    if (!d || d->source != "depth") { return "pointcloud_depth_stream is not a depth stream"; }
+    if (!d || d->source != "depth") {
+      return "pointcloud_depth_stream is not a depth stream";
+    }
     if (o.pointcloud_color) {
       const auto * c = find_stream(param, o.pointcloud_color_stream);
-      if (!c || c->source != "color") { return "pointcloud_color_stream is not a color stream"; }
+      if (!c || c->source != "color") {
+        return "pointcloud_color_stream is not a color stream";
+      }
     }
   }
   if (!o.align_to.empty()) {
-    if (o.align_to != "depth" && o.align_to != "color") { return "align_to must be depth or color"; }
-    if (!depth || !color) { return "align_to requires both depth and color streams"; }
+    if (o.align_to != "depth" && o.align_to != "color") {
+      return "align_to must be depth or color";
+    }
+    if (!depth || !color) {
+      return "align_to requires both depth and color streams";
+    }
   }
   if ((o.depth_spatial_filter || o.depth_temporal_filter || o.depth_hole_filling) && !depth) {
     return "depth filters require a depth stream";
@@ -198,13 +222,17 @@ inline std::string validate_options(const CameraParam & param)
     derived.push_back(filtered_name(depth->name));
   }
   for (const auto & name : derived) {
-    if (!names.insert(name).second) { return "derived stream name collision: " + name; }
+    if (!names.insert(name).second) {
+      return "derived stream name collision: " + name;
+    }
   }
   // Every published image N also owns N_camera_info and N_depth_scale (conservatively for all
   // images). Check the complete topic suffix set for collisions, including info/scale names.
   std::set<std::string> topics = fixed_topics;
   std::vector<std::string> images;
-  for (const auto & stream : param.track_params) { images.push_back(stream.name); }
+  for (const auto & stream : param.track_params) {
+    images.push_back(stream.name);
+  }
   images.insert(images.end(), derived.begin(), derived.end());
   for (const auto & name : images) {
     for (const char * suffix : {"", "_camera_info", "_depth_scale"}) {
@@ -217,8 +245,8 @@ inline std::string validate_options(const CameraParam & param)
 }
 
 // Strict check of the request against discovered device profiles.
-inline std::string validate_against_profiles(
-    const CameraParam & param, const std::vector<ProfileDesc> & profiles)
+inline std::string validate_against_profiles(const CameraParam & param,
+    const std::vector<ProfileDesc> & profiles)
 {
   for (const auto & stream : param.track_params) {
     bool found = false;
@@ -236,18 +264,30 @@ inline std::string validate_against_profiles(
     }
   }
   const auto & o = param.realsense;
-  const struct { bool enabled; const char * source; uint32_t fps; } motion[] = {
-      {o.enable_accel, "accel", o.accel_fps}, {o.enable_gyro, "gyro", o.gyro_fps},
+  const struct
+  {
+    bool enabled;
+    const char * source;
+    uint32_t fps;
+  } motion[] = {{o.enable_accel, "accel", o.accel_fps}, {o.enable_gyro, "gyro", o.gyro_fps},
       {o.enable_pose, "pose", o.pose_fps}};
   for (const auto & m : motion) {
-    if (!m.enabled) { continue; }
+    if (!m.enabled) {
+      continue;
+    }
     bool any = false, match = false;
     for (const auto & p : profiles) {
-      if (p.source != m.source) { continue; }
+      if (p.source != m.source) {
+        continue;
+      }
       any = true;
-      if (m.fps == 0 || p.fps == m.fps) { match = true; }
+      if (m.fps == 0 || p.fps == m.fps) {
+        match = true;
+      }
     }
-    if (!any) { return std::string("device has no ") + m.source + " stream"; }
+    if (!any) {
+      return std::string("device has no ") + m.source + " stream";
+    }
     if (!match) {
       return std::string("device has no ") + m.source + " profile at " + std::to_string(m.fps) +
              " Hz";
@@ -257,8 +297,8 @@ inline std::string validate_against_profiles(
 }
 
 // First discovered profile that satisfies a video request (provides the SDK format to use).
-inline const ProfileDesc * resolve_video_profile(
-    const StreamParam & stream, const std::vector<ProfileDesc> & profiles)
+inline const ProfileDesc * resolve_video_profile(const StreamParam & stream,
+    const std::vector<ProfileDesc> & profiles)
 {
   for (const auto & p : profiles) {
     if (p.source == stream.source && p.encoding == stream.format && p.width == stream.width &&
@@ -293,11 +333,21 @@ inline std::string json_escape(const std::string & text)
   out.reserve(text.size() + 2);
   for (unsigned char c : text) {
     switch (c) {
-      case '"': out += "\\\""; break;
-      case '\\': out += "\\\\"; break;
-      case '\n': out += "\\n"; break;
-      case '\r': out += "\\r"; break;
-      case '\t': out += "\\t"; break;
+      case '"':
+        out += "\\\"";
+        break;
+      case '\\':
+        out += "\\\\";
+        break;
+      case '\n':
+        out += "\\n";
+        break;
+      case '\r':
+        out += "\\r";
+        break;
+      case '\t':
+        out += "\\t";
+        break;
       default:
         if (c < 0x20) {
           char buffer[8];
@@ -314,17 +364,45 @@ inline std::string json_escape(const std::string & text)
 class JsonOut
 {
 public:
-  JsonOut() { stream_.imbue(std::locale::classic()); stream_.precision(9); }
-  JsonOut & raw(const std::string & text) { stream_ << text; return *this; }
-  JsonOut & str(const std::string & text) { stream_ << '"' << json_escape(text) << '"'; return *this; }
-  JsonOut & key(const std::string & name) { stream_ << '"' << json_escape(name) << "\":"; return *this; }
-  JsonOut & num(double value)
+  JsonOut()
   {
-    if (std::isfinite(value)) { stream_ << value; } else { stream_ << "null"; }
+    stream_.imbue(std::locale::classic());
+    stream_.precision(9);
+  }
+  JsonOut & raw(const std::string & text)
+  {
+    stream_ << text;
     return *this;
   }
-  JsonOut & integer(int64_t value) { stream_ << value; return *this; }
-  JsonOut & boolean(bool value) { stream_ << (value ? "true" : "false"); return *this; }
+  JsonOut & str(const std::string & text)
+  {
+    stream_ << '"' << json_escape(text) << '"';
+    return *this;
+  }
+  JsonOut & key(const std::string & name)
+  {
+    stream_ << '"' << json_escape(name) << "\":";
+    return *this;
+  }
+  JsonOut & num(double value)
+  {
+    if (std::isfinite(value)) {
+      stream_ << value;
+    } else {
+      stream_ << "null";
+    }
+    return *this;
+  }
+  JsonOut & integer(int64_t value)
+  {
+    stream_ << value;
+    return *this;
+  }
+  JsonOut & boolean(bool value)
+  {
+    stream_ << (value ? "true" : "false");
+    return *this;
+  }
   std::string result() const { return stream_.str(); }
 
 private:
@@ -333,29 +411,74 @@ private:
 
 inline void profile_to_json(JsonOut & out, const ProfileDesc & p)
 {
-  out.raw("{").key("source").str(p.source).raw(",").key("encoding").str(p.encoding)
-      .raw(",").key("sdk_format").str(p.sdk_format).raw(",").key("sdk_format_id")
-      .integer(p.sdk_format_id).raw(",").key("sdk_stream").integer(p.sdk_stream).raw(",")
+  out.raw("{")
+      .key("source")
+      .str(p.source)
+      .raw(",")
+      .key("encoding")
+      .str(p.encoding)
+      .raw(",")
+      .key("sdk_format")
+      .str(p.sdk_format)
+      .raw(",")
+      .key("sdk_format_id")
+      .integer(p.sdk_format_id)
+      .raw(",")
+      .key("sdk_stream")
+      .integer(p.sdk_stream)
+      .raw(",")
       .key("stream_index")
-      .integer(p.sdk_stream_index).raw(",").key("width").integer(p.width).raw(",")
-      .key("height").integer(p.height).raw(",").key("fps").integer(p.fps).raw(",")
-      .key("default").boolean(p.is_default).raw("}");
+      .integer(p.sdk_stream_index)
+      .raw(",")
+      .key("width")
+      .integer(p.width)
+      .raw(",")
+      .key("height")
+      .integer(p.height)
+      .raw(",")
+      .key("fps")
+      .integer(p.fps)
+      .raw(",")
+      .key("default")
+      .boolean(p.is_default)
+      .raw("}");
 }
 
 // Builds the capabilities JSON: {"schema":1,"device":{},"sensors":[],"selected":{}, ...}.
 // `selected`, `motion_intrinsics`, `derived` may be empty (pre-start discovery).
 inline std::string capabilities_json(const DeviceDesc & device,
-    const std::vector<ProfileDesc> & profiles, const std::vector<SelectedDesc> & selected,
+    const std::vector<ProfileDesc> & profiles,
+    const std::vector<SelectedDesc> & selected,
     const std::vector<MotionIntrinsicsDesc> & motion_intrinsics,
-    const std::vector<DerivedDesc> & derived, double depth_scale,
+    const std::vector<DerivedDesc> & derived,
+    double depth_scale,
     const std::vector<CameraCalibration> & extrinsics = {})
 {
   JsonOut out;
-  out.raw("{").key("schema").integer(1).raw(",").key("device").raw("{")
-      .key("name").str(device.name).raw(",").key("serial_number").str(device.serial_number)
-      .raw(",").key("firmware_version").str(device.firmware_version).raw(",")
-      .key("product_id").str(device.product_id).raw(",").key("usb_type").str(device.usb_type)
-      .raw(",").key("physical_port").str(device.physical_port).raw("},");
+  out.raw("{")
+      .key("schema")
+      .integer(1)
+      .raw(",")
+      .key("device")
+      .raw("{")
+      .key("name")
+      .str(device.name)
+      .raw(",")
+      .key("serial_number")
+      .str(device.serial_number)
+      .raw(",")
+      .key("firmware_version")
+      .str(device.firmware_version)
+      .raw(",")
+      .key("product_id")
+      .str(device.product_id)
+      .raw(",")
+      .key("usb_type")
+      .str(device.usb_type)
+      .raw(",")
+      .key("physical_port")
+      .str(device.physical_port)
+      .raw("},");
   out.key("sensors").raw("[");
   std::vector<std::string> sensors;
   for (const auto & p : profiles) {
@@ -367,7 +490,9 @@ inline std::string capabilities_json(const DeviceDesc & device,
     out.raw(s ? "," : "").raw("{").key("name").str(sensors[s]).raw(",").key("profiles").raw("[");
     bool first = true;
     for (const auto & p : profiles) {
-      if (p.sensor != sensors[s]) { continue; }
+      if (p.sensor != sensors[s]) {
+        continue;
+      }
       out.raw(first ? "" : ",");
       first = false;
       profile_to_json(out, p);
@@ -382,21 +507,46 @@ inline std::string capabilities_json(const DeviceDesc & device,
   }
   out.raw("],").key("depth_scale").num(depth_scale).raw(",").key("derived").raw("[");
   for (std::size_t i = 0; i < derived.size(); ++i) {
-    out.raw(i ? "," : "").raw("{").key("name").str(derived[i].name).raw(",")
-        .key("derived_from").str(derived[i].derived_from).raw(",").key("kind")
-        .str(derived[i].kind).raw(",").key("coordinate_stream").str(derived[i].coordinate_stream)
+    out.raw(i ? "," : "")
+        .raw("{")
+        .key("name")
+        .str(derived[i].name)
+        .raw(",")
+        .key("derived_from")
+        .str(derived[i].derived_from)
+        .raw(",")
+        .key("kind")
+        .str(derived[i].kind)
+        .raw(",")
+        .key("coordinate_stream")
+        .str(derived[i].coordinate_stream)
         .raw("}");
   }
-  out.raw("],").key("extrinsics_convention").str(
-      "p_to = R * p_from + t; rotation column-major (SDK), translation metres").raw(",")
-      .key("extrinsics").raw("[");
+  out.raw("],")
+      .key("extrinsics_convention")
+      .str("p_to = R * p_from + t; rotation column-major (SDK), translation metres")
+      .raw(",")
+      .key("extrinsics")
+      .raw("[");
   for (std::size_t i = 0; i < extrinsics.size(); ++i) {
     const auto & e = extrinsics[i];
-    out.raw(i ? "," : "").raw("{").key("from").str(e.from_stream).raw(",").key("to")
-        .str(e.to_stream).raw(",").key("rotation").raw("[");
-    for (int k = 0; k < 9; ++k) { out.raw(k ? "," : "").num(e.rotation[k]); }
+    out.raw(i ? "," : "")
+        .raw("{")
+        .key("from")
+        .str(e.from_stream)
+        .raw(",")
+        .key("to")
+        .str(e.to_stream)
+        .raw(",")
+        .key("rotation")
+        .raw("[");
+    for (int k = 0; k < 9; ++k) {
+      out.raw(k ? "," : "").num(e.rotation[k]);
+    }
     out.raw("],").key("translation").raw("[");
-    for (int k = 0; k < 3; ++k) { out.raw(k ? "," : "").num(e.translation[k]); }
+    for (int k = 0; k < 3; ++k) {
+      out.raw(k ? "," : "").num(e.translation[k]);
+    }
     out.raw("]}");
   }
   out.raw("]");
@@ -405,11 +555,17 @@ inline std::string capabilities_json(const DeviceDesc & device,
     for (std::size_t i = 0; i < motion_intrinsics.size(); ++i) {
       const auto & m = motion_intrinsics[i];
       out.raw(i ? "," : "").key(m.name).raw("{").key("data").raw("[");
-      for (int k = 0; k < 12; ++k) { out.raw(k ? "," : "").num(m.data[k]); }
+      for (int k = 0; k < 12; ++k) {
+        out.raw(k ? "," : "").num(m.data[k]);
+      }
       out.raw("],").key("noise_variances").raw("[");
-      for (int k = 0; k < 3; ++k) { out.raw(k ? "," : "").num(m.noise_variances[k]); }
+      for (int k = 0; k < 3; ++k) {
+        out.raw(k ? "," : "").num(m.noise_variances[k]);
+      }
       out.raw("],").key("bias_variances").raw("[");
-      for (int k = 0; k < 3; ++k) { out.raw(k ? "," : "").num(m.bias_variances[k]); }
+      for (int k = 0; k < 3; ++k) {
+        out.raw(k ? "," : "").num(m.bias_variances[k]);
+      }
       out.raw("]}");
     }
     out.raw("}");
@@ -483,8 +639,12 @@ struct ColorSource
 // Packs `count` points. vertices: 3 floats per point (x,y,z; invalid points are z<=0 or
 // non-finite and become NaN). uv: 2 floats per point or nullptr when not colored.
 // Invalid points and points whose texture coordinate falls outside the image get rgb 0.
-inline void pack_point_cloud(uint8_t * out, std::size_t out_size, const float * vertices,
-    const float * uv, std::size_t count, const ColorSource * color)
+inline void pack_point_cloud(uint8_t * out,
+    std::size_t out_size,
+    const float * vertices,
+    const float * uv,
+    std::size_t count,
+    const ColorSource * color)
 {
   const bool colored = color != nullptr;
   const std::size_t step = colored ? 16 : 12;
@@ -497,8 +657,8 @@ inline void pack_point_cloud(uint8_t * out, std::size_t out_size, const float * 
     if (color->width == 0 || color->height == 0 || color->stride < row_bytes) {
       throw std::invalid_argument("invalid point cloud color layout");
     }
-    if (color->size != 0 &&
-        (row_bytes > color->size || (color->height - 1) > (color->size - row_bytes) / color->stride)) {
+    if (color->size != 0 && (row_bytes > color->size ||
+                                (color->height - 1) > (color->size - row_bytes) / color->stride)) {
       throw std::invalid_argument("point cloud color buffer too small");
     }
   }
@@ -512,8 +672,8 @@ inline void pack_point_cloud(uint8_t * out, std::size_t out_size, const float * 
     if (colored) {
       uint32_t rgb = 0;
       const float u = uv[2 * i], v = uv[2 * i + 1];
-      if (valid && std::isfinite(u) && std::isfinite(v) && u >= 0.0f && u <= 1.0f &&
-          v >= 0.0f && v <= 1.0f) {
+      if (valid && std::isfinite(u) && std::isfinite(v) && u >= 0.0f && u <= 1.0f && v >= 0.0f &&
+          v <= 1.0f) {
         auto cx = static_cast<uint32_t>(u * static_cast<float>(color->width) + 0.5f);
         auto cy = static_cast<uint32_t>(v * static_cast<float>(color->height) + 0.5f);
         cx = std::min(cx, color->width - 1);
