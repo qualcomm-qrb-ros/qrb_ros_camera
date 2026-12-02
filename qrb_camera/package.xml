@@ -2,21 +2,22 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>qrb_camera</name>
-  <version>3.0.0</version>
-  <description>Qualcomm Robotics camera domain for plugin_discovery: the camera interface, CameraManager, and the QMMF and QCarCam backends. Built with ament_cmake; the libraries link no ROS library.</description>
+  <version>4.0.0</version>
+  <description>Qualcomm Robotics camera domain for plugin_discovery: the camera interface, CameraManager with the SDK-free frame ownership helpers, and the QMMF, QCarCam and RealSense backends. Built with ament_cmake; the libraries link no ROS library.</description>
   <maintainer email="danwa@qti.qualcomm.com">Dan Wang</maintainer>
   <license>BSD-3-Clause-Clear</license>
 
   <buildtool_depend>ament_cmake_auto</buildtool_depend>
 
-  <!-- plugin_discovery: https://github.com/qualcomm-qrb-ros/plugin_discovery (deb / recipe: plugin-discovery) -->
-  <depend>plugin_discovery</depend>
-
-  <!-- The vendor SDKs are optional: each backend is built when its SDK is found
-       (QRB_CAMERA_BACKEND_QMMF / QRB_CAMERA_BACKEND_QCARCAM = AUTO|ON|OFF), so they are not
-       listed as dependencies here. A package that ships one backend depends on its SDK:
-         qmmf:    QMMF / CamX SDK (Ubuntu: libqmmf-dev, camxapi-dev; Qualcomm Linux: camera-service)
-         qcarcam: QCarCam SDK (Ubuntu: camera-qcx-dev; Qualcomm Linux: camera-qcx) -->
+  <!-- The vendor SDKs are not dependencies of this package: each backend is built only when its
+       SDK is found (QRB_CAMERA_BACKEND_QMMF / QRB_CAMERA_BACKEND_QCARCAM /
+       QRB_CAMERA_BACKEND_REALSENSE = AUTO|ON|OFF), so the core builds without any of them.
+       The SDK of each backend, for reference:
+         qmmf:      QMMF / CamX SDK (Ubuntu: libqmmf-dev, camxapi-dev; Qualcomm Linux: camera-service)
+         qcarcam:   QCarCam SDK (Ubuntu: camera-qcx-dev; Qualcomm Linux: camera-qcx)
+         realsense: librealsense2 (APT: ros-jazzy-librealsense2), located by
+                    backends/realsense/CMakeLists.txt (realsense2Config.cmake); that
+                    directory has no package.xml. -->
 
   <export>
     <build_type>ament_cmake</build_type>
