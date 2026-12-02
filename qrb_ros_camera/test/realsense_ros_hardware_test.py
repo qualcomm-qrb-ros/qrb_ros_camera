@@ -101,11 +101,13 @@ def main():
                 bound(infos[index])
                 match(index, stamp)
 
+            # About one second of history at 30 fps. With depth 4 each subscriber process dropped its own
+            # frames during short stalls, so the gap counts of two subscribers to the same topic disagreed.
             for index, stream in enumerate(('color', 'depth')):
                 subscriptions.append(node.create_subscription(Image, f'/cam0_{stream}',
-                    lambda msg, i=index: image_callback(msg, i), 4))
+                    lambda msg, i=index: image_callback(msg, i), 30))
                 subscriptions.append(node.create_subscription(CameraInfo, f'/cam0_{stream}_camera_info',
-                    lambda msg, i=index: info_callback(msg, i), 4))
+                    lambda msg, i=index: info_callback(msg, i), 30))
             fd, path = tempfile.mkstemp(prefix=f'd405_launch_cycle{cycle + 1}.', suffix='.log', dir=args.log_dir)
             print(f'cycle={cycle + 1} launch_log={path}', flush=True)
             with os.fdopen(fd, 'w') as log:

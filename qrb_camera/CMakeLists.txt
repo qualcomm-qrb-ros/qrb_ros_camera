@@ -214,8 +214,11 @@ else()
     target_link_libraries(camera_backend_realsense PRIVATE
       camera_interface qrb_camera realsense2::realsense2 Threads::Threads)
     target_compile_options(camera_backend_realsense PRIVATE -Wall -Wextra -Wpedantic)
-    # An SDK in a non-system prefix stays loadable from the installed plugin.
-    set_target_properties(camera_backend_realsense PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
+    # Installed RUNPATH: the core library beside the plugin's directory ($ORIGIN/..), then the SDK and
+    # plugin_discovery directories. INSTALL_RPATH_USE_LINK_PATH would also add the build directory of
+    # the in-tree qrb_camera library, which must not end up in the installed plugin.
+    set_target_properties(camera_backend_realsense PROPERTIES INSTALL_RPATH
+      "$ORIGIN/..;$<TARGET_FILE_DIR:realsense2::realsense2>;$<TARGET_FILE_DIR:plugin_discovery::plugin_discovery>")
     plugin_discovery_add_plugin(
       TARGET camera_backend_realsense
       DOMAIN camera

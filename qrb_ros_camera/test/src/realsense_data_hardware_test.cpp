@@ -937,6 +937,28 @@ private:
     say("final-release PASS: clouds resumed on standard and both adapted consumers");
   }
 
+  // The held cloud's dmabuf fd is closed, or the fd number now names something else.
+  static bool dmabuf_released(int fd, const struct stat& original)
+  {
+    struct stat now{};
+    return fcntl(fd, F_GETFD) == -1 ||
+        fstat(fd, &now) != 0 || now.st_ino != original.st_ino || now.st_dev != original.st_dev;
+  }
+
+  // Work still queued on the consumer executors can hold the last lease, and the fd closes only when that
+  // work runs. Spin both executors until the fd is released; the bound keeps a real leak failing.
+  std::chrono::milliseconds drain_until_dmabuf_released(int fd, const struct stat& original)
+  {
+    const auto start = Clock::now();
+    const auto deadline = start + 5s;
+    while (Clock::now() < deadline && !dmabuf_released(fd, original)) {
+      meta_executor_.spin_all(5ms);
+      executor_.spin_some();
+      std::this_thread::sleep_for(2ms);
+    }
+    return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start);
+  }
+
   void shutdown_with_held_cloud()
   {
     retain(1, "one held cloud for shutdown test");
@@ -963,10 +985,9 @@ private:
         "fd/pixels lost after releasing nonfinal consumer post-shutdown");
     cloud_a.reset();
     check(weak.expired(), "something else still references the held cloud");
-    struct stat now{};
-    const bool closed = fcntl(fd, F_GETFD) == -1 ||
-        fstat(fd, &now) != 0 || now.st_ino != original.st_ino || now.st_dev != original.st_dev;
-    check(closed, "final release did not close the cloud dmabuf fd");
+    const auto drained = drain_until_dmabuf_released(fd, original);
+    say("dmabuf drain: fd released after " + std::to_string(drained.count()) + " ms (0 = already released)");
+    check(dmabuf_released(fd, original), "final release did not close the cloud dmabuf fd");
     say("shutdown PASS: held cloud fd/pixels survived node deletion; final release closed fd");
   }
 

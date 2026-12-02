@@ -401,6 +401,9 @@ struct ImageStream
   std::shared_ptr<const CameraIntrinsicParam> intrinsics;
   std::unique_ptr<DmaBufferPool> pool;
   std::atomic<uint64_t> dropped{0};
+  // Only touched by the video worker; restarted with every Runtime.
+  MemberIdentity last;
+  uint64_t repeated{0};
   rs2_stream stream{RS2_STREAM_ANY};
   int index{0};
   unsigned int bpp{0};
@@ -473,6 +476,7 @@ struct Runtime
 
   std::vector<std::thread> workers;
   uint64_t cloud_counter{0};
+  uint64_t cloud_repeated{0};  // worker-only, like cloud_counter
   std::atomic<uint64_t> cloud_dropped{0};
   std::atomic<uint64_t> cloud_incomplete{0};
 
@@ -688,7 +692,7 @@ struct Runtime
   }
 
   void emit_pointcloud(const rs2::frameset & set, const rs2::video_frame & depth_frame,
-      const CameraDataStamp & depth_stamp)
+      const CameraDataStamp & depth_stamp, bool color_fresh)
   {
     const auto & options = config.realsense;
     if (cloud_counter++ % options.pointcloud_every_n != 0) { return; }
@@ -706,6 +710,11 @@ struct Runtime
       }
       if (!color_any) {
         note_drop("pointcloud missing color in frameset, count", ++cloud_incomplete);
+        return;
+      }
+      if (!color_fresh) {
+        // A texture from a repeated color member would pair the new depth with an old color.
+        note_drop("pointcloud repeated color, count", ++cloud_repeated);
         return;
       }
     }
@@ -768,35 +777,53 @@ struct Runtime
     } else if (rs2::video_frame video = item.frame.as<rs2::video_frame>()) {
       originals.push_back(video);
     }
-    rs2::frame depth_frame, color_source;
+    rs2::frame depth_frame;
     CameraDataStamp depth_stamp, color_stamp;
+    // Streams with a member in this frameset, and the members that advanced their own stream.
+    std::set<const ImageStream *> present, fresh;
     for (auto & video : originals) {
       auto profile = video.get_profile();
       auto found = by_sdk.find({profile.stream_type(), profile.stream_index()});
       if (found == by_sdk.end()) { continue; }
       auto & stream = *found->second;
+      present.insert(&stream);
       CameraDataStamp stamp;
       stamp.stream_name = stream.param.name;
       time_base.convert(video, item.arrival, clock_key(video), stamp);
+      // A frameset can repeat the previous member of one stream next to a new member of
+      // another stream. The repeat is neither published again nor used by derived outputs.
+      if (!is_fresh_member(stream.last, stamp.frame_number, stamp.timestamp)) {
+        note_drop(("repeated frame, not published for " + stream.param.name + ", count").c_str(),
+            ++stream.repeated);
+        continue;
+      }
+      stream.last = MemberIdentity{true, stamp.frame_number, stamp.timestamp};
+      fresh.insert(&stream);
       if (config.realsense.publish_metadata) { emit_metadata(stream.param.name, video, stamp); }
       emit_image(stream.param.name, "", stream.param.format, stream.layout, stream.bpp,
           stream.param.width, stream.param.height, *stream.pool, stream.dropped,
           stream.intrinsics, stream.param.source == "depth" ? depth_scale : 0.0, video, stamp);
       if (&stream == depth) { depth_frame = video; depth_stamp = stamp; }
-      if (&stream == color) { color_source = video; color_stamp = stamp; }
+      if (&stream == color) { color_stamp = stamp; }
     }
     if (!set) { return; }
 
-    if (align && depth_frame && color_source) {
-      rs2::frameset aligned_set = align->process(set);
+    // Alignment is judged by the stream it transforms (depth for align_to=color, color for
+    // align_to=depth). The reference stream only has to be part of this frameset.
+    if (align) {
       const bool to_depth = config.realsense.align_to == "depth";
-      const rs2_stream wanted = to_depth ? RS2_STREAM_COLOR : RS2_STREAM_DEPTH;
-      for (auto && frame : aligned_set) {
-        auto profile = frame.get_profile();
-        if (profile.stream_type() != wanted) { continue; }
-        rs2::video_frame video = frame.as<rs2::video_frame>();
-        if (video) { emit_derived(*aligned, video, to_depth ? color_stamp : depth_stamp); }
-        break;
+      const bool source_fresh = fresh.count(to_depth ? color : depth) > 0;
+      const bool reference_present = present.count(to_depth ? depth : color) > 0;
+      if (source_fresh && reference_present) {
+        rs2::frameset aligned_set = align->process(set);
+        const rs2_stream wanted = to_depth ? RS2_STREAM_COLOR : RS2_STREAM_DEPTH;
+        for (auto && frame : aligned_set) {
+          auto profile = frame.get_profile();
+          if (profile.stream_type() != wanted) { continue; }
+          rs2::video_frame video = frame.as<rs2::video_frame>();
+          if (video) { emit_derived(*aligned, video, to_depth ? color_stamp : depth_stamp); }
+          break;
+        }
       }
     }
     if (filtered && depth_frame) {
@@ -808,7 +835,10 @@ struct Runtime
         emit_derived(*filtered, video, depth_stamp);
       }
     }
-    if (cloud && depth_frame) { emit_pointcloud(set, depth_frame.as<rs2::video_frame>(), depth_stamp); }
+    if (cloud && depth_frame) {
+      emit_pointcloud(set, depth_frame.as<rs2::video_frame>(), depth_stamp,
+          fresh.count(cloud_color) > 0);  // cloud_color is null unless the cloud is colored
+    }
   }
 };
 }  // namespace

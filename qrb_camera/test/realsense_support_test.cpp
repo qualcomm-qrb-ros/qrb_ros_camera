@@ -303,7 +303,17 @@ int main()
     try { pack_point_cloud(plain, 10, vertices, nullptr, 4, nullptr); }
     catch (const std::invalid_argument &) { rejected = true; }
     check(rejected, "short output rejected");
-    std::cout << "PASS: RealSense option validation, strict profile matching, capability JSON, point packing\n";
+
+    // Freshness of stream members: a repeat of the last accepted member is never fresh.
+    MemberIdentity last;
+    check(is_fresh_member(last, 10, 100), "first member is fresh");
+    last = MemberIdentity{true, 10, 100};
+    check(!is_fresh_member(last, 10, 100), "same frame number and timestamp is a repeat");
+    check(!is_fresh_member(last, 9, 90), "older member is a repeat");
+    check(!is_fresh_member(last, 11, 100), "new frame number with same timestamp is a repeat");
+    check(!is_fresh_member(last, 10, 101), "same frame number with new timestamp is a repeat");
+    check(is_fresh_member(last, 11, 101), "advancing member is fresh");
+    std::cout << "PASS: RealSense option validation, strict profile matching, capability JSON, point packing, member freshness\n";
     return 0;
   } catch (const std::exception & error) {
     std::cerr << error.what() << '\n';

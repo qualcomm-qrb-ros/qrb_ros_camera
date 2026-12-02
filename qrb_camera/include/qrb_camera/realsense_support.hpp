@@ -269,6 +269,23 @@ inline const ProfileDesc * resolve_video_profile(
   return nullptr;
 }
 
+// ---------------------------------------------------------------- frame freshness
+// Last accepted member of one image stream. A frameset can carry an earlier member of a stream
+// (same SDK frame number and timestamp) next to a new member of another stream; that is a repeat.
+struct MemberIdentity
+{
+  bool seen{false};
+  uint64_t frame_number{0};
+  int64_t timestamp{0};  // published timestamp (ns) of the accepted member
+};
+
+// The first member is fresh. Later members are fresh only when both the frame number and the
+// timestamp advance; equal or older members are repeats and must not be published again.
+inline bool is_fresh_member(const MemberIdentity & last, uint64_t frame_number, int64_t timestamp)
+{
+  return !last.seen || (frame_number > last.frame_number && timestamp > last.timestamp);
+}
+
 // ---------------------------------------------------------------- JSON
 inline std::string json_escape(const std::string & text)
 {

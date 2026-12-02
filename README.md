@@ -73,6 +73,8 @@ The `qrb_ros_transport` supports Linux DMA-buffer transport and ROS type adaptat
 
 RealSense adds topics with the same `/cam${camera_id}_` prefix: `device_info` and `metadata` (`std_msgs/msg/String`), and `${depth_stream}_depth_scale` (`std_msgs/msg/Float64`, metres per depth unit). It publishes static calibration transforms and, when enabled, `accel`/`gyro` (`sensor_msgs/msg/Imu`), pose outputs, `points` (`qrb_ros::transport::type::PointCloud2`), and aligned/filtered images with matching CameraInfo.
 
+Each RealSense stream publishes a frame only when both its SDK frame number and its timestamp advance past the previous published frame of that stream. Repeated or older frames are dropped, and a colored point cloud is dropped when its color frame is not fresh.
+
 #### ROS parameters
 
 <table>
