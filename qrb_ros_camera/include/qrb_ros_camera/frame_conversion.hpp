@@ -1,3 +1,4 @@
+// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 #ifndef QRB_ROS_CAMERA__FRAME_CONVERSION_HPP_
 #define QRB_ROS_CAMERA__FRAME_CONVERSION_HPP_

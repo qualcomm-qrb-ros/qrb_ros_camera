@@ -1,3 +1,4 @@
+// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 // RealSense hardware smoke test. Goes through CameraManager and the installed
 // camera_backend_realsense plugin only: links no librealsense and never constructs the
@@ -69,7 +70,8 @@ int main(int argc, char ** argv)
   std::atomic<unsigned int> colors{0}, depths{0};
   const int index = manager.create_camera(serial, "realsense");
   if (index < 0 || !manager.set_camera_parameter(index, config) ||
-      !manager.register_callback(index,
+      !manager.register_callback(
+          index,
           [&](std::unique_ptr<qrb_camera::CameraFrame> frame) {
             if (!frame->buffer_owner || !frame->intrinsics || frame->fd < 0) {
               return;

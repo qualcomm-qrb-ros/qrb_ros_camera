@@ -1,3 +1,4 @@
+// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 #ifndef QRB_CAMERA__FRAME_OWNERSHIP_HPP_
 #define QRB_CAMERA__FRAME_OWNERSHIP_HPP_

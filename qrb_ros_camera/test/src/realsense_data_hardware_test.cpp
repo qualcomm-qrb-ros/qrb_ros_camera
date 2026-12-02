@@ -1,3 +1,4 @@
+// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 //
 // Opt-in real RealSense test (never registered with CTest).
@@ -1107,9 +1108,7 @@ private:
   // The held cloud's dmabuf fd is closed, or the fd number now names something else.
   static bool dmabuf_released(int fd, const struct stat & original)
   {
-    struct stat now
-    {
-    };
+    struct stat now{};
     return fcntl(fd, F_GETFD) == -1 || fstat(fd, &now) != 0 || now.st_ino != original.st_ino ||
            now.st_dev != original.st_dev;
   }
@@ -1137,9 +1136,7 @@ private:
     auto cloud_b = held_[1].at(t);
     const int fd = cloud_a->data_fd->fd();
     const uint64_t hash = held_hashes_[t];
-    struct stat original
-    {
-    };
+    struct stat original{};
     check(fstat(fd, &original) == 0, "fstat on held dmabuf");
     held_[0].clear();
     held_[1].clear();

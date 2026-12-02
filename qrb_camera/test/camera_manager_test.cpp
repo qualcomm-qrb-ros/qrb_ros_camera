@@ -534,7 +534,8 @@ void lifecycle_and_frames()
 void init_and_start_failures()
 {
   const std::pair<const char *, const char *> failures[] = {
-      {"FAKE_CAMERA_FAKE_A_INIT", "fail"}, {"FAKE_CAMERA_FAKE_A_START", "fail"},
+      {"FAKE_CAMERA_FAKE_A_INIT", "fail"},
+      {"FAKE_CAMERA_FAKE_A_START", "fail"},
       {"FAKE_CAMERA_FAKE_A_START", "throw"},  // isolated, reported as a failure
   };
   for (const auto & [knob, mode] : failures) {

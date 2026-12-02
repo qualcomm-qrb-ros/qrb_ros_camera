@@ -1,3 +1,4 @@
+// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 // SPDX-License-Identifier: BSD-3-Clause-Clear
 #include <tf2/LinearMath/Matrix3x3.h>
 #include <tf2/LinearMath/Quaternion.h>
@@ -111,7 +112,7 @@ void CameraNode::publish_pose(const qrb_camera::CameraPose & frame)
   geometry_msgs::msg::TwistStamped velocity;
   geometry_msgs::msg::AccelStamped acceleration;
   velocity.header = acceleration.header = pose.header;
-  auto vector = [](const double(&source)[3], geometry_msgs::msg::Vector3 & target) {
+  auto vector = [](const double (&source)[3], geometry_msgs::msg::Vector3 & target) {
     for (auto value : source) {
       if (!std::isfinite(value)) {
         throw std::invalid_argument("nonfinite pose derivatives");

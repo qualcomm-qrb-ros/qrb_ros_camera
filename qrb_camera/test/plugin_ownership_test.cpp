@@ -185,9 +185,7 @@ struct FileId
 
 FileId file_id(const std::string & path)
 {
-  struct stat st
-  {
-  };
+  struct stat st{};
   if (::stat(path.c_str(), &st) != 0) {
     throw std::system_error(errno, std::generic_category(), "stat " + path);
   }
@@ -206,9 +204,7 @@ bool mapped_by_phdr(const std::string & path)
   dl_iterate_phdr(
       [](dl_phdr_info * info, size_t, void * data) {
         auto * q = static_cast<Query *>(data);
-        struct stat st
-        {
-        };
+        struct stat st{};
         if (info->dlpi_name != nullptr && info->dlpi_name[0] != '\0' &&
             ::stat(info->dlpi_name, &st) == 0 && st.st_dev == q->id.dev && st.st_ino == q->id.ino) {
           q->found = true;
