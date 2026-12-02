@@ -9,9 +9,6 @@
 
   <buildtool_depend>ament_cmake_auto</buildtool_depend>
 
-  <!-- plugin_discovery: https://github.com/qualcomm-qrb-ros/plugin_discovery (deb / recipe: plugin-discovery) -->
-  <depend>plugin_discovery</depend>
-
   <!-- The vendor SDKs are not dependencies of this package: each backend is built only when its
        SDK is found (QRB_CAMERA_BACKEND_QMMF / QRB_CAMERA_BACKEND_QCARCAM /
        QRB_CAMERA_BACKEND_REALSENSE = AUTO|ON|OFF), so the core builds without any of them.
