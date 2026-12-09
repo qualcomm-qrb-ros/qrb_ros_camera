@@ -44,6 +44,7 @@
 #ifndef CAMERA_INTERFACE__CAMERA_INTERFACE_HPP_
 #define CAMERA_INTERFACE__CAMERA_INTERFACE_HPP_
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -60,7 +61,8 @@ namespace qrb_camera
  *  - QMMF: acquire_ref() inside the callback keeps the buffer until release_ref();
  *  - QCarCam: the buffer goes back to the driver when the callback returns, whatever the
  *    reference count says.
- * Portable code copies (or dup()s the fd) inside the callback.
+ * Portable code copies the payload inside the callback. dup(fd) keeps the allocation
+ * open, but does not stop the producer from reusing it; it is not a buffer lease.
  */
 class ICameraFrame
 {
@@ -109,6 +111,13 @@ public:
   virtual void on_video_frame(ICameraFrame * frame) { (void)frame; }
   virtual void on_picture_frame(ICameraFrame * frame) { (void)frame; }
   virtual void on_metadata_frame(ICameraFrame * frame) { (void)frame; }
+
+  virtual void on_owned_frame(const CameraFrame & frame) { (void)frame; }
+  virtual void on_motion(const CameraMotion & frame) { (void)frame; }
+  virtual void on_pose(const CameraPose & frame) { (void)frame; }
+  virtual void on_frame_metadata(const CameraMetadata & metadata) { (void)metadata; }
+  virtual void on_device_info(const CameraDeviceInfo & info) { (void)info; }
+  virtual void on_pointcloud(const CameraPointCloud & frame) { (void)frame; }
 };
 
 /**
@@ -149,7 +158,7 @@ public:
   uint32_t get_id() const { return camera_id_; }
 
 protected:
-  bool is_working_ = false;
+  std::atomic<bool> is_working_{false};
   uint32_t camera_id_;
 };
 
@@ -157,8 +166,9 @@ protected:
  * The plugin each camera backend registers with plugin_discovery.
  *
  * probe() (from plugin_discovery::Backend) asks the vendor SDK whether it works on this
- * machine and which cameras it can serve: DeviceInfo::id is the camera id as a decimal
- * string (QMMF camera id, QCarCam inputId). Unsupported / Fault must leave nothing behind.
+ * machine and which cameras it can serve: DeviceInfo::id is an opaque backend identifier
+ * (decimal QMMF camera id / QCarCam inputId, or a RealSense serial number).
+ * Unsupported / Fault must leave nothing behind.
  * A backend whose SDK cannot enumerate cameras declares the capability "unlisted_ids";
  * then any camera id may be passed to open().
  */
@@ -177,6 +187,6 @@ public:
 inline constexpr const char * kCapabilityUnlistedIds = "unlisted_ids";
 }  // namespace qrb_camera
 
-PLUGIN_DISCOVERY_INTERFACE(qrb_camera::ICameraBackend, "camera", 1, 0)
+PLUGIN_DISCOVERY_INTERFACE(qrb_camera::ICameraBackend, "camera", 2, 0)
 
 #endif  // CAMERA_INTERFACE__CAMERA_INTERFACE_HPP_

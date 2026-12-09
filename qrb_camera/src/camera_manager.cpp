@@ -10,7 +10,9 @@
 #include <exception>
 #include <filesystem>
 #include <iostream>
+#include <set>
 #include <sstream>
+#include <stdexcept>
 #include <utility>
 
 #include "frame_listener.hpp"
@@ -119,27 +121,83 @@ bool has_capability(const plugin_discovery::PluginInfo & info, const char * cap)
          info.capabilities.end();
 }
 
+// Backend-independent shape checks; a malformed configuration is rejected, never truncated.
+// Zero video streams is valid here: a backend may run motion/pose-only, and whether a
+// particular zero-stream configuration makes sense is for that backend's init() to decide.
+// Stream counts, formats and sources are not checked here either: those limits belong to
+// the backend.
+bool validate_config(const CameraConfigure & in, std::string & error)
+{
+  if (in.stream_size < 0) {
+    error = "stream_size " + std::to_string(in.stream_size) + " is negative";
+    return false;
+  }
+  const auto size = static_cast<size_t>(in.stream_size);
+  const std::pair<const char *, size_t> lengths[] = {
+      {"stream names", in.stream_names.size()},
+      {"stream formats", in.stream_formats.size()},
+      {"stream widths", in.stream_widths.size()},
+      {"stream heights", in.stream_heights.size()},
+      {"stream fps", in.stream_fps.size()},
+      {"stream types", in.stream_type.size()},
+  };
+  for (const auto & [what, length] : lengths) {
+    if (length != size) {
+      error = std::to_string(length) + " " + what + " for stream_size " + std::to_string(size);
+      return false;
+    }
+  }
+  // Sources are optional, but all or nothing.
+  if (!in.stream_sources.empty() && in.stream_sources.size() != size) {
+    error = std::to_string(in.stream_sources.size()) + " stream sources for stream_size " +
+            std::to_string(size) + " (give one per stream or none)";
+    return false;
+  }
+  std::set<std::string> names;
+  for (size_t i = 0; i < size; ++i) {
+    const std::string which = "stream " + std::to_string(i);
+    if (in.stream_names[i].empty()) {
+      error = which + " has an empty name";
+      return false;
+    }
+    if (!names.insert(in.stream_names[i]).second) {
+      error = which + ": duplicate stream name '" + in.stream_names[i] + "'";
+      return false;
+    }
+    if (in.stream_widths[i] == 0 || in.stream_heights[i] == 0 || in.stream_fps[i] == 0) {
+      error = which + " ('" + in.stream_names[i] + "'): width, height and fps must be nonzero";
+      return false;
+    }
+    if (in.stream_type[i] != StreamType::Track && in.stream_type[i] != StreamType::Snapshot) {
+      error = which + " ('" + in.stream_names[i] + "'): invalid stream type " +
+              std::to_string(static_cast<uint32_t>(in.stream_type[i]));
+      return false;
+    }
+  }
+  return true;
+}
+
+// `in` has passed validate_config().
 void convert_param(const CameraConfigure & in, std::vector<CameraParam> & out)
 {
   CameraParam camera_param;
-  const size_t n = std::min<size_t>({static_cast<size_t>(std::max(in.stream_size, 0)),
-      in.stream_type.size(), in.stream_widths.size(), in.stream_heights.size(),
-      in.stream_fps.size(), in.stream_formats.size(), in.stream_names.size()});
-  if (n < static_cast<size_t>(std::max(in.stream_size, 0))) {
-    log("WARNING", "stream_size is " + std::to_string(in.stream_size) + " but only " +
-                       std::to_string(n) + " stream(s) are fully described; using " +
-                       std::to_string(n));
-  }
-  for (size_t i = 0; i < n; ++i) {
+  camera_param.serial_number = in.serial_number;
+  camera_param.dma_heap = in.dma_heap;
+  camera_param.buffer_count = in.buffer_count;
+  camera_param.realsense = in.realsense;
+  for (size_t i = 0; i < static_cast<size_t>(in.stream_size); ++i) {
     StreamParam stream;
     stream.width = in.stream_widths[i];
     stream.height = in.stream_heights[i];
     stream.frame_rate = in.stream_fps[i];
     stream.format = in.stream_formats[i];
     stream.name = in.stream_names[i];
+    if (!in.stream_sources.empty()) {
+      stream.source = in.stream_sources[i];
+    }
     if (in.stream_type[i] == StreamType::Track) {
       camera_param.track_params.push_back(stream);
-    } else if (in.stream_type[i] == StreamType::Snapshot) {
+    } else {
       camera_param.snapshot_params.push_back(stream);
     }
   }
@@ -150,12 +208,20 @@ void convert_param(const CameraConfigure & in, std::vector<CameraParam> & out)
 struct CameraManager::Slot
 {
   std::string backend;
-  uint32_t id = 0;
+  std::string id;
   std::shared_ptr<CameraConfigure> param;
   // Declared before `device`: if a Slot is ever destroyed member-wise, the device goes
   // first and never sees a dangling listener.
   std::vector<std::unique_ptr<FrameListener>> listeners;
   std::unique_ptr<ICameraDevice> device;
+  // Owned by the manager, not the backend: set before a start is attempted, cleared only
+  // by a successful stop (or a successful partial-start cleanup). An asynchronous device
+  // error may clear working() while delivery workers still run; until the camera has been
+  // stopped explicitly, its parameters and listeners must not change and it must not be
+  // started again.
+  bool active = false;
+
+  bool started() const { return active || (device != nullptr && device->working()); }
 };
 
 CameraManager::CameraManager(std::vector<std::string> manual_backends,
@@ -164,6 +230,23 @@ CameraManager::CameraManager(std::vector<std::string> manual_backends,
 {
   try {
     registry_.scan();
+    // The loader normalizes backend names. Resolve exact plugin names first, and reject a
+    // request that would load a differently spelled backend before any library is opened.
+    // Missing names still go through the framework's normal missing/no-fallback reporting.
+    for (auto & name : manual_backends) {
+      if (const auto * info = registry_.find(name)) {
+        name = backend_name(*info);
+      } else {
+        using traits = plugin_discovery::interface_traits<ICameraBackend>;
+        const auto plan = registry_.plan(traits::base_class, traits::domain, {name});
+        for (const auto & info : plan.plugins) {
+          if (backend_name(info) != name) {
+            throw std::runtime_error("camera backend '" + name + "' does not exactly match '" +
+                                     backend_name(info) + "'");
+          }
+        }
+      }
+    }
     backends_ = registry_.load<ICameraBackend>(manual_backends);
   } catch (const std::exception & e) {
     log("ERROR", std::string("loading the camera backends failed: ") + e.what());
@@ -184,7 +267,20 @@ CameraManager::~CameraManager()
 {
   std::lock_guard<std::mutex> lock(mtx_);
   for (auto & s : slots_) {
-    destroy_locked(*s);
+    // One camera's teardown failure must not skip the others (or escape the destructor).
+    try {
+      destroy_locked(*s);
+    } catch (const std::exception & e) {
+      try {
+        log("ERROR", "destroying camera " + s->id + " failed: " + e.what());
+      } catch (...) {
+      }
+    } catch (...) {
+      try {
+        log("ERROR", "destroying camera " + s->id + " failed");
+      } catch (...) {
+      }
+    }
   }
   slots_.clear();  // before backends_ (member order), stated for clarity
 }
@@ -300,6 +396,14 @@ const CameraManager::Loaded * CameraManager::find_loaded(const std::string & bac
   return nullptr;
 }
 
+std::string CameraManager::resolve_backend(const std::string & backend) const
+{
+  std::lock_guard<std::mutex> lock(mtx_);
+  std::string error;
+  const Loaded * loaded = find_loaded(backend, error);
+  return loaded == nullptr ? std::string() : backend_name(loaded->handle.info());
+}
+
 CameraManager::Slot * CameraManager::slot(int index, const char * what)
 {
   return const_cast<Slot *>(static_cast<const CameraManager *>(this)->slot(index, what));
@@ -318,17 +422,25 @@ const CameraManager::Slot * CameraManager::slot(int index, const char * what) co
 
 int CameraManager::create_camera(uint32_t camera_id, const std::string & backend)
 {
+  return create_camera(std::to_string(camera_id), backend);
+}
+
+int CameraManager::create_camera(const std::string & id, const std::string & backend)
+{
   std::lock_guard<std::mutex> lock(mtx_);
+  if (id.empty()) {
+    log("ERROR", "create_camera: empty device id");
+    return -1;
+  }
 
   std::string error;
   const Loaded * loaded = find_loaded(backend, error);
   if (loaded == nullptr) {
-    log("ERROR", "create_camera(" + std::to_string(camera_id) + "): " + error);
+    log("ERROR", "create_camera(" + id + "): " + error);
     return -1;
   }
   const auto & info = loaded->handle.info();
   const std::string name = backend_name(info);
-  const std::string id = std::to_string(camera_id);
 
   plugin_discovery::DeviceInfo device_info{id, "", ""};
   bool reported = false;
@@ -347,7 +459,7 @@ int CameraManager::create_camera(uint32_t camera_id, const std::string & backend
   }
 
   for (const auto & s : slots_) {
-    if (s->device != nullptr && s->backend == name && s->id == camera_id) {
+    if (s->device != nullptr && s->backend == name && s->id == id) {
       log("ERROR", "create_camera(" + id + "): camera " + id + " of backend '" + name +
                        "' already exists; destroy it first");
       return -1;
@@ -369,7 +481,7 @@ int CameraManager::create_camera(uint32_t camera_id, const std::string & backend
 
   auto s = std::make_unique<Slot>();
   s->backend = name;
-  s->id = camera_id;
+  s->id = id;
   s->device = std::move(device);
   slots_.push_back(std::move(s));
   log("INFO", "created camera " + id + " on backend '" + name + "'");
@@ -383,6 +495,16 @@ bool CameraManager::set_camera_parameter(int index, CameraConfigure & param)
   if (s == nullptr) {
     return false;
   }
+  if (s->started()) {
+    log("WARNING", "set_camera_parameter: camera " + s->id + " is started; stop it first");
+    return false;
+  }
+  std::string error;
+  if (!validate_config(param, error)) {
+    // The previous parameters, if any, stay in effect.
+    log("ERROR", "set_camera_parameter: invalid configuration for camera " + s->id + ": " + error);
+    return false;
+  }
   s->param = std::make_shared<CameraConfigure>(param);
   return true;
 }
@@ -394,11 +516,38 @@ bool CameraManager::register_callback(int index, ImageCallback image_cb)
   if (s == nullptr) {
     return false;
   }
+  if (s->started()) {
+    log("WARNING", "register_callback: camera " + s->id + " is started; register before start");
+    return false;
+  }
   if (!image_cb) {
     log("WARNING", "register_callback: empty callback");
     return false;
   }
   auto listener = std::make_unique<FrameListener>(std::move(image_cb));
+  s->device->add_listener(listener.get());
+  s->listeners.push_back(std::move(listener));
+  return true;
+}
+
+bool CameraManager::register_data_callbacks(int index, CameraDataCallbacks callbacks)
+{
+  std::lock_guard<std::mutex> lock(mtx_);
+  Slot * s = slot(index, "register_data_callbacks");
+  if (s == nullptr) {
+    return false;
+  }
+  if (s->started()) {
+    log("WARNING",
+        "register_data_callbacks: camera " + s->id + " is started; register before start");
+    return false;
+  }
+  if (!callbacks.motion && !callbacks.pose && !callbacks.metadata && !callbacks.device_info &&
+      !callbacks.pointcloud && !callbacks.error) {
+    log("WARNING", "register_data_callbacks: empty callbacks");
+    return false;
+  }
+  auto listener = std::make_unique<FrameListener>(std::move(callbacks));
   s->device->add_listener(listener.get());
   s->listeners.push_back(std::move(listener));
   return true;
@@ -415,47 +564,94 @@ bool CameraManager::start_camera(int index)
     log("WARNING", "start_camera: set the camera parameters before starting the camera");
     return false;
   }
-  if (s->device->working()) {
-    log("WARNING", "start_camera: camera " + std::to_string(s->id) + " is already started");
+  if (s->started()) {
+    log("WARNING", "start_camera: camera " + s->id +
+                       " is already started (or stopped by an error); call stop_camera first");
     return false;
   }
 
   std::vector<CameraParam> param;
   convert_param(*s->param, param);
-  s->device->set_param(param);
-
-  if (!s->device->init()) {
-    log("ERROR", "start_camera: init of camera " + std::to_string(s->id) + " on backend '" +
-                     s->backend + "' failed");
+  s->active = true;  // before anything can start delivering
+  std::string failure;
+  try {
+    s->device->set_param(param);
+    if (!s->device->init()) {
+      failure = "init failed";
+    } else if (const int ret = s->device->start_camera(); ret != 0) {
+      failure = "start failed (" + std::to_string(ret) + ")";
+    }
+  } catch (const std::exception & e) {
+    failure = std::string("threw: ") + e.what();
+  } catch (...) {
+    failure = "threw an unknown exception";
+  }
+  if (!failure.empty()) {
+    log("ERROR", "start_camera: camera " + s->id + " on backend '" + s->backend + "': " + failure);
+    // Release whatever a partial start acquired (stop_camera() is idle-safe). The
+    // callbacks stay registered, so start_camera() may be retried once that cleanup
+    // succeeded; otherwise stop_camera() is needed first.
+    try {
+      const int ret = s->device->stop_camera();
+      if (ret != 0) {
+        log("WARNING", "start_camera: cleanup stop of camera " + s->id + " returned " +
+                           std::to_string(ret) + "; call stop_camera before retrying");
+      } else {
+        s->active = false;
+      }
+    } catch (const std::exception & e) {
+      log("WARNING", "start_camera: cleanup stop of camera " + s->id + " threw: " + e.what());
+    } catch (...) {
+      log("WARNING", "start_camera: cleanup stop of camera " + s->id + " threw");
+    }
     return false;
   }
-  const int ret = s->device->start_camera();
-  if (ret != 0) {
-    log("ERROR", "start_camera: camera " + std::to_string(s->id) + " on backend '" + s->backend +
-                     "' failed to start (" + std::to_string(ret) + ")");
-    return false;
-  }
-  log("INFO", "started camera " + std::to_string(s->id) + " on backend '" + s->backend + "'");
+  log("INFO", "started camera " + s->id + " on backend '" + s->backend + "'");
   return true;
 }
 
-void CameraManager::stop_locked(Slot & s)
+bool CameraManager::stop_locked(Slot & s)
 {
   if (s.device == nullptr) {
-    return;
+    return true;
   }
-  if (s.device->working()) {
+  // An error may clear working() before the backend has joined its delivery workers.
+  // stop_camera() is also an idle-safe teardown operation; do not skip it on that flag.
+  const std::string what = "stop_camera: camera " + s.id + " on backend '" + s.backend + "'";
+  std::string failure;
+  try {
     const int ret = s.device->stop_camera();
     if (ret != 0) {
-      log("WARNING", "stop_camera: camera " + std::to_string(s.id) + " on backend '" + s.backend +
-                         "' returned " + std::to_string(ret));
+      failure = "returned " + std::to_string(ret);
     }
+  } catch (const std::exception & e) {
+    failure = std::string("threw: ") + e.what();
+  } catch (...) {
+    failure = "threw an unknown exception";
   }
+  if (!failure.empty()) {
+    // The device may still be delivering: its listeners must stay alive and registered
+    // (until a later successful stop, or until the device itself is destroyed).
+    log("ERROR", what + " " + failure + "; the callbacks stay registered");
+    return false;  // still active
+  }
+  s.active = false;
   // After stopping, so no frame is being delivered to a listener that is going away.
+  // A listener whose removal fails is kept: the device may still hold its pointer.
+  std::vector<std::unique_ptr<FrameListener>> kept;
   for (auto & listener : s.listeners) {
-    s.device->remove_listener(listener.get());
+    try {
+      s.device->remove_listener(listener.get());
+      continue;
+    } catch (const std::exception & e) {
+      log("ERROR", what + ": remove_listener threw: " + e.what() + "; the callback is kept");
+    } catch (...) {
+      log("ERROR", what + ": remove_listener threw; the callback is kept");
+    }
+    kept.push_back(std::move(listener));
   }
-  s.listeners.clear();
+  s.listeners = std::move(kept);
+  return s.listeners.empty();
 }
 
 void CameraManager::stop_camera(int index)
@@ -469,8 +665,13 @@ void CameraManager::stop_camera(int index)
 
 void CameraManager::destroy_locked(Slot & s)
 {
-  stop_locked(s);
-  s.device.reset();  // while the backend that created it is still loaded
+  stop_locked(s);  // failures are logged; the device is destroyed regardless
+  // The device first (its destructor stops and joins its workers per the interface
+  // contract), while the backend that created it is still loaded; only then the
+  // listeners a failed stop or remove_listener() left registered with it.
+  s.device.reset();
+  s.active = false;
+  s.listeners.clear();
   s.param.reset();
 }
 
