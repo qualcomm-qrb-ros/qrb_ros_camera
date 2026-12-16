@@ -122,6 +122,7 @@ private:
   uint32_t camera_id_ = 0;
   std::string stream_name_ = "stream";
   QCarCamColorFmt_e color_fmt_ = QCARCAM_FMT_NV12;
+  uint32_t slice_ = 0;  // luma scanlines (plane[1].offset / stride for 2-plane formats)
 
   // ---- QCarCam buffer descriptors ----
   // buf_list_.pBuffers points into buffers_[].
