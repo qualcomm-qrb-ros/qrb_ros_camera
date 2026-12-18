@@ -19,13 +19,19 @@ The `QRB ROS Camera` is a ROS package to publish the images from Qualcomm **GMSL
 
 The `qrb_ros_camera` is a ROS 2 package. It creates an image publisher with qrb_ros_transport for zero-copy transport. It supports node composition, making it possible to improve performance using ROS intra-process communication.
 
-The `qrb_camera` is a C++ library, it provides APIs to `qrb_ros_camera` for querying images from the lower layer `QMMF` or `QCarCam` library. It includes:
-- The module `camera_interface`: the camera backend interface (`ICameraBackend`, `ICameraDevice`).
-- The module `camera_manager`: loads the camera backends through [plugin_discovery](https://github.com/qualcomm-qrb-ros/plugin_discovery) and manages camera streams.
-- The backend `camera_backend_qmmf` : calls QMMF APIs.
-- The backend `camera_backend_qcarcam` : calls QCarCam APIs and delivers frames via DMA-heap buffers.
+All camera packages live in this repository, with independent build and dependency boundaries:
 
-The code never checks the SoC or the device: which backend a device uses is decided by the plugin_discovery configuration, so one build serves every device whose camera stack has a backend. A backend is built only when its vendor SDK is found.
+| Package | Responsibility | Camera dependencies |
+|---|---|---|
+| `camera_interface` | Header-only backend/device interfaces and shared data types | `plugin_discovery` only; no manager or SDK |
+| `qrb_camera` | C++ `CameraManager`: discovers plugins and manages camera streams | `camera_interface`, `plugin_discovery`; no concrete backend or SDK |
+| `camera_backend_qmmf` | QMMF/CamX plugin | `camera_interface`, `plugin_discovery`, QMMF SDK |
+| `camera_backend_qcarcam` | QCarCam plugin; DMA-heap frame buffers | `camera_interface`, `plugin_discovery`, QCX SDK |
+| `qrb_ros_camera` | ROS 2 camera node | `qrb_camera`; no concrete backend |
+
+Backends implement the public interfaces; they do not inherit `CameraManager`, link it, or depend on each other. Interface headers remain under `camera_interface/`, C++ types remain in namespace `qrb_camera`, and the plugin domain remains `camera` version 1.0.
+
+The code never checks the SoC: the plugin_discovery configuration selects backends. Build only the backend packages needed by the target, or both for a compatible unified image. A selected backend requires its own SDK; missing SDKs fail that package's configuration rather than producing an empty package. The interface and manager build without either SDK. The same source is used on LU and LE; their packaging/toolchains remain separate.
 
 The `qrb_ros_transport` is a ROS 2 package, it supports zero-copy image transport with Linux DMA buffer and implements ROS type adaption, make it compatible with both intra- and inter-process communication.
 
@@ -296,9 +302,10 @@ PLUGIN_DISCOVERY_BACKEND_CAMERA=qcarcam ros2 launch qrb_ros_camera qrb_ros_camer
 A customer backend depends on the interface only:
 
 ```cmake
-find_package(qrb_camera 3.0 REQUIRED)
+find_package(camera_interface 3.1 REQUIRED)
+find_package(plugin_discovery 0.3 REQUIRED)
 add_library(my_camera SHARED my_camera.cpp)       # implements qrb_camera::ICameraBackend
-target_link_libraries(my_camera PRIVATE qrb_camera::camera_interface)
+target_link_libraries(my_camera PRIVATE camera_interface::camera_interface)
 plugin_discovery_add_plugin(TARGET my_camera DOMAIN camera NAME camera/MyCamera
   CLASS my::MyCamera BASE qrb_camera::ICameraBackend BACKEND my_camera)
 ```
@@ -358,24 +365,69 @@ def generate_launch_description():
 
 ## 👨‍💻 Build from source
 
+### Select packages for the target
+
+Source the ROS environment and make an installed `plugin_discovery` (>= 0.3.0) available to CMake. Run from a workspace containing this repository under `src/`:
+
+```bash
+# Interface + manager only: no vendor SDK and no concrete backend required.
+colcon build --packages-up-to qrb_camera
+colcon test --packages-select qrb_camera --return-code-on-test-failure
+colcon test-result --verbose
+
+# IQ9 / QMMF: select only its backend and the common ROS node.
+colcon build --packages-up-to qrb_ros_camera camera_backend_qmmf
+
+# IQ10 / QCarCam: select only its backend and the common ROS node.
+colcon build --packages-up-to qrb_ros_camera camera_backend_qcarcam
+```
+
+`--packages-up-to` includes workspace dependencies. For backend-only development,
+`colcon build --packages-up-to camera_backend_qcarcam` builds the interface and that plugin,
+not `qrb_camera` or the QMMF backend. A compatible unified image can build both backend
+packages when both SDKs are available. Do not build all packages on a host missing one of
+the required SDKs. The former `QRB_CAMERA_BACKEND_QMMF/QCARCAM=AUTO|ON|OFF` switches are
+replaced by package selection.
+
+### Debian packages
+
+Each package has its own `debian/` directory and produces one binary package:
+
+| Source package directory | Binary package | Vendor SDK needed to build |
+|---|---|---|
+| `camera_interface` | `ros-jazzy-camera-interface` | None |
+| `qrb_camera` | `ros-jazzy-qrb-camera` | None |
+| `camera_backend_qmmf` | `ros-jazzy-camera-backend-qmmf` | QMMF / CamX |
+| `camera_backend_qcarcam` | `ros-jazzy-camera-backend-qcarcam` | QCX |
+| `qrb_ros_camera` | `ros-jazzy-qrb-ros-camera` | None |
+
+Register the three new package directories with the workspace's release/build tooling.
+Build the interface first, then the manager and selected backends, then the ROS node;
+make each dependency package available before building its dependents. For the existing
+Ubuntu build utility, invoke each registered package separately:
+
 ```bash
 cd <workspace>
+./build-utils/ubuntu/build.py --gen-debians --package ros-jazzy-camera-interface
 ./build-utils/ubuntu/build.py --gen-debians --package ros-jazzy-qrb-camera
+./build-utils/ubuntu/build.py --gen-debians --package ros-jazzy-camera-backend-qcarcam  # IQ10
 ./build-utils/ubuntu/build.py --gen-debians --package ros-jazzy-qrb-ros-camera
 ```
-Built `.deb` files are output to:
-```bash
-<workspace>/debian_packages/oss/ros-jazzy-qrb-camera
-<workspace>/debian_packages/oss/ros-jazzy-qrb-ros-camera
-```
 
-`ros-jazzy-qrb-camera` builds three packages: `ros-jazzy-qrb-camera` (the interface and the manager), `ros-jazzy-qrb-camera-backend-qmmf` and `ros-jazzy-qrb-camera-backend-qcarcam`. Building needs `plugin-discovery` (>= 0.3.0) and the vendor SDKs of both backends.
+On the device, install the interface, manager, selected backend and node along with
+plugin_discovery and the existing platform configuration:
 
-On the device, install `plugin-discovery`, `plugin-discovery-platform-config`, `ros-jazzy-qrb-camera`, the backend packages of the device's camera stack, and `ros-jazzy-qrb-ros-camera`:
 ```bash
 sudo dpkg -i plugin-discovery_*.deb plugin-discovery-platform-config_*.deb
-sudo dpkg -i ros-jazzy-qrb-camera_*.deb ros-jazzy-qrb-camera-backend-<backend>_*.deb ros-jazzy-qrb-ros-camera_*.deb
+sudo dpkg -i ros-jazzy-camera-interface_*.deb ros-jazzy-qrb-camera_*.deb ros-jazzy-camera-backend-<backend>_*.deb ros-jazzy-qrb-ros-camera_*.deb
 ```
+
+The split packages are version 3.1.0. The interface package replaces the headers previously
+owned by `ros-jazzy-qrb-camera` < 3.1.0; the backend packages replace the legacy
+`ros-jazzy-qrb-camera-backend-*` packages. Upgrade the core and interface together and
+replace legacy backend packages. External backend builds must switch to
+`find_package(camera_interface 3.1 REQUIRED)` and `camera_interface::camera_interface`;
+header paths, C++ type names, plugin names and backend configuration names are unchanged.
 
 > [!Note]
 > Install local debs with `dpkg -i`. After `apt install`, needrestart may restart platform services, and on some images the camera service does not come back. If apt is needed, use `NEEDRESTART_MODE=l`.

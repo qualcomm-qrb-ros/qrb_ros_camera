@@ -120,7 +120,7 @@ bool CameraNode::init()
 }
 
 // offset = ROS now - camera clock now. The camera's clock is whatever its frame timestamps
-// use (QMMF: CLOCK_BOOTTIME, QCarCam: QTimer); the backend reports it, the node does not
+// use (QMMF: CLOCK_MONOTONIC_RAW, QCarCam: QTimer); the backend reports it, the node does not
 // need to know which one it is.
 //
 // Called once at start and then every second. The offset is not constant: time

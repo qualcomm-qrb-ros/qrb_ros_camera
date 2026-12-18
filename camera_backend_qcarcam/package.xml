@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>camera_backend_qcarcam</name>
+  <version>3.1.0</version>
+  <description>QCarCam camera backend plugin implementing the independent camera_interface contract.</description>
+  <maintainer email="danwa@qti.qualcomm.com">Dan Wang</maintainer>
+  <license>BSD-3-Clause-Clear</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend version_gte="3.1.0">camera_interface</depend>
+  <depend>plugin_discovery</depend>
+
+  <!-- The QCarCam SDK is required when this package is selected. Platform packaging
+       supplies it (Ubuntu: camera-qcx-dev; Qualcomm Linux: camera-qcx).
+       There is intentionally no dependency on qrb_camera or another backend. -->
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

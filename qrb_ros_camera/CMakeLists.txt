@@ -20,8 +20,8 @@ endif()
 find_package(ament_cmake_auto REQUIRED)
 ament_auto_find_build_dependencies()
 
-# Plain CMake packages (no ROS): linked explicitly through their imported targets.
-find_package(qrb_camera 3.0 REQUIRED)
+# CameraManager links no ROS library and exports the independent camera contract.
+find_package(qrb_camera 3.1 REQUIRED)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(YAML_CPP REQUIRED yaml-cpp)
