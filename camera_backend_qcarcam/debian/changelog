@@ -1,0 +1,6 @@
+ros-jazzy-camera-backend-qcarcam (3.0.0) noble; urgency=high
+
+  * First release: the QCarCam camera backend as its own package; replaces
+    ros-jazzy-qrb-camera-backend-qcarcam
+
+ -- Dan Wang <danwa@qti.qualcomm.com>  Tue, 22 Dec 2026 00:00:00 +0000

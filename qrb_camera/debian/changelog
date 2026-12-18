@@ -1,9 +1,10 @@
 ros-jazzy-qrb-camera (3.0.0) noble; urgency=high
 
   * Load the camera backends through plugin_discovery
-  * Add the QCarCam and QMMF backend packages
+  * This package is the camera manager only: the interface is ros-jazzy-camera-interface,
+    the backends are ros-jazzy-camera-backend-qmmf and ros-jazzy-camera-backend-qcarcam
 
- -- Dan Wang <danwa@qti.qualcomm.com>  Tue, 24 Nov 2026 00:00:00 +0000
+ -- Dan Wang <danwa@qti.qualcomm.com>  Tue, 22 Dec 2026 00:00:00 +0000
 
 ros-jazzy-qrb-camera (2.0.2.1) noble; urgency=high
 

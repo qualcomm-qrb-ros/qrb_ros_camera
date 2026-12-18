@@ -140,7 +140,7 @@ public:
 
   /**
    * The current time in the clock that frame timestamps use, in ns
-   * (QMMF: CLOCK_BOOTTIME, QCarCam: QTimer). Consumers compute the offset to their own
+   * (QMMF: CLOCK_MONOTONIC_RAW, QCarCam: QTimer). Consumers compute the offset to their own
    * clock from it, without knowing which backend this is.
    */
   virtual int64_t now_ns() const = 0;

@@ -55,10 +55,15 @@ void QMMFCamera::clear_streams()
   snap_ids_.clear();
 }
 
+// CamX stamps frames with the hardware counter, which advances like CLOCK_MONOTONIC_RAW and
+// is not slewed by time synchronization. CLOCK_BOOTTIME (used by the original IQ9 node) is
+// slewed with the system clock: measured on IQ9, RAW - BOOTTIME moved from >24 ms to 4.5 ms
+// within ~7 minutes after boot while RAW - frame timestamp stayed at ~37 ms (the real
+// latency). With BOOTTIME the published stamps were off by that difference.
 int64_t QMMFCamera::now_ns() const
 {
   struct timespec ts;
-  clock_gettime(CLOCK_BOOTTIME, &ts);
+  clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
   return static_cast<int64_t>(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
 }
 
