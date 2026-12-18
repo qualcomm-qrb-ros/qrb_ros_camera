@@ -5,6 +5,7 @@
  */
 #include "qrb_camera/qmmf_camera.hpp"
 
+#include <algorithm>
 #include <iostream>
 
 using namespace qmmf;
