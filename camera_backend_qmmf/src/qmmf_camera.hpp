@@ -23,7 +23,7 @@ namespace qrb_camera
 //   init()          Connect, build the streams (no hardware touched)
 //   start_camera()  StartCamera, create the tracks, StartVideoTracks, snapshots
 //   stop_camera()   reverse order, returns the buffers in flight, Disconnect
-// Frame timestamps are CLOCK_BOOTTIME (see now_ns()).
+// Frame timestamps follow the hardware counter, i.e. CLOCK_MONOTONIC_RAW (see now_ns()).
 class QMMFCamera : public ICameraDevice
 {
 public:

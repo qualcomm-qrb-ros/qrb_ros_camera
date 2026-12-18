@@ -1,0 +1,16 @@
+Source: ros-jazzy-camera-backend-qcarcam
+Section: misc
+Priority: optional
+Maintainer: Dan Wang <danwa@qti.qualcomm.com>
+Build-Depends: debhelper-compat(=13), ros-jazzy-ament-cmake, ros-jazzy-camera-interface (>= 3.1.0), plugin-discovery (>= 0.3.0), camera-qcx-dev
+Homepage: https://github.com/qualcomm-qrb-ros/qrb_ros_camera
+Standards-Version: 3.9.2
+
+Package: ros-jazzy-camera-backend-qcarcam
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, ros-jazzy-camera-interface (>= 3.1.0), plugin-discovery (>= 0.3.0)
+Conflicts: ros-jazzy-qrb-camera-backend-qcarcam (<< 3.1.0)
+Replaces: ros-jazzy-qrb-camera-backend-qcarcam (<< 3.1.0)
+Description: Qualcomm Robotics Camera QCarCam backend
+ QCarCam camera backend, a plugin_discovery plugin of the camera domain.
+ Replaces ros-jazzy-qrb-camera-backend-qcarcam.

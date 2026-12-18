@@ -108,7 +108,9 @@ void TestNode::show_fps(std::string & name,
   uint64_t period = 5ULL * 1000000000ULL;
   if (diff > period) {
     double fps = (double)(g_receive_frame_count[type] * 1000000000) / (double)diff;
-    uint64_t average_latency = g_receive_total_latency[type] / g_receive_frame_count[type] / 1000;
+    // Signed: a timestamp ahead of the receive time must print as a negative value.
+    int64_t average_latency =
+        g_receive_total_latency[type] / static_cast<int64_t>(g_receive_frame_count[type]) / 1000;
     RCLCPP_INFO(this->get_logger(),
         "camera %s, fmt %s, w x h[%u x %u], frame_id %u, frameCnt %u, "
         "Fps: %.4lf, ts %lld ns, latency %ld us \n",

@@ -1,0 +1,5 @@
+ros-jazzy-camera-backend-qcarcam (3.1.0) noble; urgency=high
+
+  * Split from ros-jazzy-qrb-camera; replaces ros-jazzy-qrb-camera-backend-qcarcam
+
+ -- Dan Wang <danwa@qti.qualcomm.com>  Mon, 07 Dec 2026 00:00:00 +0000

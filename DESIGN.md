@@ -20,25 +20,35 @@ Out of scope: plugin_discovery's `compat` fallback (parsed but not used by the l
 
 ## 2. Structure
 
+All source stays in one repository. Each directory below is an independent package:
+
 ```
-plugin_discovery (external dependency)
-   ▲
-qrb_camera/                          one ament_cmake package; the libraries do not depend on ROS at run time
-├── camera_interface   (target)     headers only: domain interface camera 1.0
-├── qrb_camera         (target)     CameraManager: loads the backends through plugin_discovery;
-│                                    links no backend and no vendor SDK
-├── camera_backend_qmmf    (plugin)  links the QMMF SDK
-└── camera_backend_qcarcam (plugin)  links qcxclient / qcxosal
-   ▲
-qrb_ros_camera/                      ROS 2 component node, depends on qrb_camera only
+qrb_ros_camera_pd/
+├── camera_interface/        header-only camera 1.0 contract; depends on plugin_discovery
+├── qrb_camera/              CameraManager; depends on camera_interface and plugin_discovery
+├── camera_backend_qmmf/     plugin; depends on camera_interface, plugin_discovery and QMMF SDK
+├── camera_backend_qcarcam/  plugin; depends on camera_interface, plugin_discovery and QCX SDK
+└── qrb_ros_camera/          ROS 2 component node; depends on qrb_camera, no concrete backend
 ```
 
-| Target | Installs | Exported as |
+The first four packages are version 3.1.0 and use `ament_cmake` as build tooling, with no
+ROS runtime library dependency. Neither backend depends on CameraManager or the other
+backend. Vendor headers, library detection, compiler options and SDK adaptations stay
+inside the backend that needs them. Adding a backend does not change the manager's
+CMake or package dependencies.
+
+| Package / target | Installs | Exported as |
 |---|---|---|
-| `camera_interface` | `include/camera_interface/` | `qrb_camera::camera_interface`: what a backend (ours or a customer's) links |
-| `qrb_camera` | `lib/libqrb_camera.so.3`, `include/qrb_camera/` | `qrb_camera::qrb_camera`: what users link |
+| `camera_interface` | `include/camera_interface/` | `camera_interface::camera_interface`: what a backend (ours or a customer's) links |
+| `qrb_camera` | `lib/libqrb_camera.so.3`, `include/qrb_camera/` | `qrb_camera::qrb_camera`: what users link; exports the interface dependency transitively |
 | `camera_backend_qmmf` | `lib/camera/libcamera_backend_qmmf.so`, `share/camera/plugins/camera_backend_qmmf.plugin.yaml` | Not exported: a plugin, found through its manifest |
 | `camera_backend_qcarcam` | `lib/camera/libcamera_backend_qcarcam.so`, `share/camera/plugins/camera_backend_qcarcam.plugin.yaml` | Same |
+
+The package split preserves header paths, namespace `qrb_camera`, virtual function
+signatures, manager SOVERSION 3 and plugin domain `camera` version 1.0. Package versions
+are separate from the plugin interface version. The old `qrb_camera::camera_interface`
+CMake target is replaced by `camera_interface::camera_interface`; external backend
+projects find the interface package directly, not the manager.
 
 The platform configuration is not in this repository: it comes from the `platform-config` branch of plugin_discovery (section 7).
 
@@ -55,7 +65,7 @@ public:
   virtual bool init() = 0;
   virtual int  start_camera() = 0;
   virtual int  stop_camera() = 0;
-  // Current time (ns) of the clock of the frame timestamps. QMMF: CLOCK_BOOTTIME; QCarCam: QTimer.
+  // Current time (ns) of the clock of the frame timestamps. QMMF: CLOCK_MONOTONIC_RAW; QCarCam: QTimer.
   virtual int64_t now_ns() const = 0;
   bool working() const;
   uint32_t get_id() const;
@@ -85,14 +95,18 @@ PLUGIN_DISCOVERY_INTERFACE(qrb_camera::ICameraBackend, "camera", 1, 0)
 | `backend` (name used in configurations) | `qmmf` | `qcarcam` |
 | origin / capabilities | `qcom` / `unlisted_ids` | `qcom` / — |
 | SDK detection | `qmmf-sdk/qmmf_recorder.h`; `camera_metadata`, `qmmf_recorder_client`, `qmmf_camera_metadata`, `qmmf_utils` | `qcarcam.h`; `qcxclient`, `qcxosal` |
-| CMake switch | `QRB_CAMERA_BACKEND_QMMF` | `QRB_CAMERA_BACKEND_QCARCAM` |
+| Independent package | `camera_backend_qmmf` | `camera_backend_qcarcam` |
 
-Each switch takes one of three values:
-- `AUTO` (default): built when its SDK is found, otherwise skipped with a WARNING;
-- `ON`: required; a missing SDK fails the configuration;
-- `OFF`: not built.
+The build selects packages, not backend switches in the manager. Each selected backend
+requires its own SDK and fails configuration if it is absent, rather than producing an
+empty package. `qrb_camera` and `camera_interface` never search for vendor SDKs. A header
+that `find_path` does not find but the compiler does still counts as found; non-standard
+SDK include directories can be passed as `QMMF_INCLUDE_DIR` or `QCARCAM_INCLUDE_DIR`.
 
-A package that ships one backend (a Debian binary package, a Yocto `PACKAGECONFIG`) uses `ON`, so that a missing SDK cannot silently produce an empty package. A header that `find_path` does not find but the compiler does (the way the original IQ9/IQ10 builds worked) counts as found.
+Examples: `colcon build --packages-up-to qrb_camera` builds the SDK-free core;
+`colcon build --packages-up-to camera_backend_qcarcam` builds the interface and QCarCam
+plugin without the manager or QMMF. Select both backend packages only when both SDKs
+are available. The previous `QRB_CAMERA_BACKEND_*` switches no longer apply.
 
 The `backend` name is an **external contract**: platform configurations refer to it, so renaming it means changing every platform configuration.
 
@@ -100,7 +114,7 @@ The `backend` name is an **external contract**: platform configurations refer to
 
 | Stage | Decides | Decided by |
 |---|---|---|
-| Build | Which backends are built | Which vendor SDKs are present (`AUTO`), or the packager (`ON`/`OFF`) |
+| Build | Which backends are built | Package selection; each selected backend requires its own vendor SDK |
 | Image | Which backends are installed on the board | LU: the unified image installs all of them. LE: each machine's image installs its own backend only |
 | Run time | Which backend is used | The platform configuration (first entry = default) plus `probe()`. The `camera_backend` parameter and `PLUGIN_DISCOVERY_BACKEND_CAMERA` only override it by hand |
 
@@ -134,7 +148,7 @@ The vendor SDK call sequences, the buffer allocation and the buffer return mecha
 |---|---|---|
 | Backend selection | `CameraType::QMMF` / `QCarCam` fixed at build time, one repository per platform | plugin_discovery configuration plus `probe()`; neither the node nor the manager knows a backend by name |
 | Listener | `QMMFListener` and `QCarCamListener`, two copies of the same logic | One generic `FrameListener` in `qrb_camera`, not in a backend library |
-| Clock | `CLOCK_BOOTTIME` (IQ9) or QTimer (IQ10) fixed in the node | Provided by the backend through `now_ns()`; the QTimer code moved into the qcarcam backend |
+| Clock | `CLOCK_BOOTTIME` (IQ9) or QTimer (IQ10) fixed in the node | Provided by the backend through `now_ns()`; the QTimer code moved into the qcarcam backend. QMMF now uses `CLOCK_MONOTONIC_RAW`: the original `CLOCK_BOOTTIME` did not match the frame timestamps (section 6) |
 | QCarCam SDK initialization | Once per camera | Once per backend (4.3); the commented-out `wait_for_qcx` was removed |
 | Return values of `init()` / `start_camera()` | Not checked on IQ10 | Checked: a failure returns false and the node throws |
 
@@ -200,7 +214,7 @@ The last one is for colcon, which by default installs every package into its own
 - Measured with the qcarcam backend on IQ10, the two drifted apart by up to about 33 ppm. Computed once at start, the offset would be off by about 120 ms per hour; recomputed every second, the error stays below about 33 us.
 - A step of the system clock affects at most 1 s of frames; a change of the offset by more than 1 ms is logged as a WARN.
 - It is not recomputed per frame, to keep the camera callback threads away from the `CameraManager` lock.
-- With the qmmf backend, `CLOCK_BOOTTIME` is slewed together with the system clock, so it does not drift, but it is affected by steps all the same.
+- With the qmmf backend the frame timestamps follow the hardware counter too (`CLOCK_MONOTONIC_RAW`), not `CLOCK_BOOTTIME`, which NTP slews together with the system clock. Measured on IQ9 (2026-12-17) with NTP still correcting a +38 ms offset: `RAW − BOOTTIME` went from more than 24 ms to 4.5 ms within about 7 minutes while `RAW − frame timestamp` stayed at about 37 ms (the real latency). With `CLOCK_BOOTTIME`, as in the original IQ9 node, the published stamps were off by that difference: the reported latency read 0.8, −6, +10 and +32 ms at different times. Even after NTP converges, its frequency correction (8 ppm measured) keeps moving the two apart by about 29 ms per hour.
 
 ## 7. Configuration and deployment
 
@@ -216,7 +230,7 @@ The platform configuration says which backends to load on a machine. It lives on
 | | LU (Ubuntu) | LE (Qualcomm Linux) |
 |---|---|---|
 | Installing the configuration | The deb `plugin-discovery-platform-config` installs every candidate into `/usr/share/plugin_discovery/platforms.d/`; `platform-detect` (run at the first boot, and by the deb's postinst) links the one matching this machine and OS to `/etc/plugin_discovery/platform.d/camera.config.yaml` | The root file system is read-only and an image is built for one machine: the recipe `plugin-discovery-platform-config` installs the file of `PD_MACHINE` directly as `/etc/plugin_discovery/platform.d/camera.config.yaml` at build time; `platform-detect` is not used |
-| Installing the backends | The unified image installs all backends; at run time the configuration decides which one is loaded, and a backend not in the list is never dlopen'd | The image installs this machine's backend only (the recipe's `PACKAGECONFIG` and split packages) |
+| Installing the backends | The unified image installs the independent backend packages; at run time the configuration decides which one is loaded, and a backend not in the list is never dlopen'd | The image installs this machine's independent backend package only; recipe adaptation is separate from this source refactor |
 
 This repository needs nothing special for either system: `CameraManager` only reads the configuration, writes no file and does not depend on `platform-detect`; the default manifest directory comes from `CMAKE_INSTALL_FULL_DATADIR`, i.e. `/usr/share/camera/plugins` with `prefix=/usr`.
 
@@ -240,8 +254,9 @@ ros2 launch qrb_ros_camera qrb_ros_camera_launch.py camera_id:=5
 
 ## 9. Testing
 
+- **Package contract test** (`camera_package_contract_test`, native builds): builds a separate fake plugin using only the installed interface package, installs it into its own prefix, builds a standalone consumer against the installed manager export, and verifies plugin discovery, frames and the device lifecycle. No vendor SDK or sibling source packages are needed.
 - **Unit test** (`qrb_camera/test/camera_manager_test`; needs no vendor SDK and no camera): four fake backend plugins test the default backend, manual choice (parameter and environment), failure without fallback when the default is missing/unsupported/fault/throws in probe/ABI-incompatible, no configuration, `unlisted_ids`, camera id checks, `open`/`init`/`start` failures, frames and timestamps, destruction order, and finding manifests in colcon install trees.
-- **On device**: verified on IQ9 and IQ10 (Ubuntu): build (a backend without its SDK is skipped), selection by the platform configuration, frames (30 fps), positive and stable latency, timestamps consistent with the system clock, restart after a clean stop, and the selection rules and failure paths: manual choice, naming a backend the machine does not have, unknown camera id, no configuration, a customer default that is not installed, customer configuration plus manual choice.
+- **On device (before the package split)**: existing verification records cover selection by the platform configuration, frames (30 fps), latency, timestamp conversion, clean restart and failure paths. They do not validate the new package layout. Rebuild the selected backend with its real SDK and repeat device tests after this refactor.
 - LE has not been verified on a device yet.
 
 ## 10. Known issues and limitations
