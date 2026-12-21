@@ -23,9 +23,13 @@ ament_auto_find_build_dependencies()
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(YAML_CPP REQUIRED yaml-cpp)
+# qrb_camera's public header includes qmmf_recorder.h, which needs <system/camera_metadata.h>;
+# that header is only reachable through the pkg-config cflags (/usr/include/camera-metadata).
+pkg_check_modules(QMMF REQUIRED qmmf_camera_metadata)
 
 include_directories(include)
 include_directories(${YAML_CPP_INCLUDE_DIRS})
+include_directories(${QMMF_INCLUDE_DIRS})
 
 ament_auto_add_library(camera_node SHARED
   src/camera_node.cpp
