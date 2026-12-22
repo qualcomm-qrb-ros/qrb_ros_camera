@@ -12,6 +12,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include_directories(include)
 
 find_package(ament_cmake_auto REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(QMMF REQUIRED qmmf_camera_metadata qmmf_utils)
+include_directories(${QMMF_INCLUDE_DIRS})
 
 ament_auto_add_library(qrb_camera SHARED
   src/camera_manager.cpp
@@ -22,7 +25,6 @@ ament_auto_add_library(qrb_camera SHARED
 )
 
 target_link_libraries(qrb_camera
-  camera_metadata
   qmmf_recorder_client
   qmmf_camera_metadata
   qmmf_utils
@@ -43,7 +45,6 @@ if(BUILD_TESTING)
   )
 
   target_link_libraries(qrb_camera_test
-    camera_metadata
     qmmf_recorder_client
     qmmf_camera_metadata
     qmmf_utils
