@@ -5,7 +5,7 @@ We’re thrilled that you’d like to contribute to this project. We aim to make
 
 ## Contributing Guidelines
 Before you submit a pull request to QRB ROS project, please ensure that you have followed these guidelines:
-- Code should be well-documented and formatted according to the [Code style and language versions](https://docs.ros.org/en/jazzy/The-ROS2-Project/Contributing/Code-Style-Language-Versions.html).
+- Code should be well-documented and formatted according to the [Code style and language versions](https://docs.ros.org/en/lyrical/The-ROS2-Project/Contributing/Contributing-to-code/Code-Style-Language-Versions.html).
 - All changes should be covered by tests.
 - Commits should be well-written and descriptive, with a clear summary of the changes made and any relevant context.
 - Pull requests should target the `main` branch and include a clear summary of the changes made.
@@ -85,7 +85,7 @@ Celebrate your success after your pull request is merged.
 
 Here are a few things you can do that will increase the likelihood of your pull request to be accepted:
 
-- Follow the existing style where possible. **[Code style and language versions](https://docs.ros.org/en/jazzy/The-ROS2-Project/Contributing/Code-Style-Language-Versions.html)**
+- Follow the existing style where possible. **[Code style and language versions](https://docs.ros.org/en/lyrical/The-ROS2-Project/Contributing/Contributing-to-code/Code-Style-Language-Versions.html)**
 - Write tests.
 - Keep your change as focused as possible.
   If you want to make multiple independent changes, please consider submitting them as separate pull requests.
