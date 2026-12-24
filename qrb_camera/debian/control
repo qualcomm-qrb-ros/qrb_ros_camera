@@ -2,21 +2,14 @@ Source: ros-jazzy-qrb-camera
 Section: misc
 Priority: optional
 Maintainer: Dan Wang <danwa@qti.qualcomm.com>
-Build-Depends: debhelper-compat(=13), ros-jazzy-ament-cmake-auto, plugin-discovery (>= 0.3.0), camera-qcx-dev, libqmmf-dev, camxapi-dev
+Build-Depends: debhelper-compat(=13), ros-jazzy-ament-cmake, ros-jazzy-camera-interface (>= 3.0.0), plugin-discovery (>= 0.3.0)
 Homepage: https://github.com/qualcomm-qrb-ros/qrb_ros_camera
 Standards-Version: 3.9.2
 
 Package: ros-jazzy-qrb-camera
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, plugin-discovery (>= 0.3.0)
-Description: Qualcomm Robotics Camera Interface
-
-Package: ros-jazzy-qrb-camera-backend-qcarcam
-Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, plugin-discovery (>= 0.3.0), ros-jazzy-qrb-camera (= ${binary:Version})
-Description: Qualcomm Robotics Camera QCarCam backend
-
-Package: ros-jazzy-qrb-camera-backend-qmmf
-Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, plugin-discovery (>= 0.3.0), ros-jazzy-qrb-camera (= ${binary:Version})
-Description: Qualcomm Robotics Camera QMMF backend
+Depends: ${shlibs:Depends}, ${misc:Depends}, ros-jazzy-camera-interface (>= 3.0.0), plugin-discovery (>= 0.3.0)
+Description: Qualcomm Robotics Camera manager
+ CameraManager, which loads the camera backends through plugin_discovery.
+ It links no backend and no vendor SDK: install a ros-jazzy-camera-backend-*
+ package for the camera hardware.

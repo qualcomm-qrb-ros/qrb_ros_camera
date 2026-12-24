@@ -5,7 +5,7 @@
 
 // The QCarCam camera backend registered with plugin_discovery.
 //
-// Owns the QCarCam SDK session of its cameras (DESIGN.md 4.3): QCarCamInitialize in probe(),
+// Owns the QCarCam SDK session of its cameras: QCarCamInitialize in probe(),
 // kept while the backend is loaded, QCarCamUninitialize in the destructor. plugin_discovery
 // and CameraManager destroy every camera before the backend, so no camera uses the session
 // after it ends. Cameras never call QCarCamInitialize / QCarCamUninitialize themselves.
@@ -34,8 +34,8 @@ public:
   std::string name() const override { return "qcarcam"; }
 
   // Initializes QCarCam and reports its inputs (camera id = inputId). No waiting or retry:
-  // if the QCX server is not ready yet (node started before it), this reports Fault
-  // (DESIGN.md, known issue 5).
+  // if the QCX server is not ready yet (node started before it), this reports Fault; a node
+  // started at boot needs After= / Wants=qcx_server.service in its unit.
   // qcarcam is only loaded where the configuration lists it, so a failure here is a fault
   // of this machine, not "unsupported".
   plugin_discovery::ProbeResult probe() override

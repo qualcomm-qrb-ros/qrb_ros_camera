@@ -1,8 +1,10 @@
 ros-jazzy-qrb-ros-camera (3.0.0) noble; urgency=high
 
   * The camera backend comes from plugin_discovery
+  * The time offset follows the backend's clock and is recomputed every second
+  * TestNode prints a negative latency as signed
 
- -- Dan Wang <danwa@qti.qualcomm.com>  Tue, 24 Nov 2026 00:00:00 +0000
+ -- Dan Wang <danwa@qti.qualcomm.com>  Tue, 22 Dec 2026 00:00:00 +0000
 
 ros-jazzy-qrb-ros-camera (2.0.2.1) noble; urgency=high
 

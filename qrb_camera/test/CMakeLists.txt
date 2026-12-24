@@ -17,7 +17,7 @@ function(fake_backend cls backend devices)
     FAKE_CLASS=${cls} "FAKE_BACKEND=\"${backend}\"" "FAKE_UPPER=\"${upper}\""
     "FAKE_DEVICES=\"${devices}\"" ${ARGN})
   target_link_libraries(${target} PRIVATE
-    camera_interface plugin_discovery::plugin_discovery qrb_camera_fake_events)
+    camera_interface::camera_interface plugin_discovery::plugin_discovery qrb_camera_fake_events)
   target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
   set_target_properties(${target} PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${fake_backend_dir})
   set(fake_backend_targets ${fake_backend_targets} ${target} PARENT_SCOPE)
@@ -36,3 +36,21 @@ target_compile_options(camera_manager_test PRIVATE -Wall -Wextra -Wpedantic)
 add_dependencies(camera_manager_test ${fake_backend_targets})
 
 add_test(NAME camera_manager_test COMMAND camera_manager_test)
+
+# Native-only integration: use the installed contract to build a standalone plugin
+# without the manager, then build a separate consumer against the installed manager export.
+if(NOT CMAKE_CROSSCOMPILING)
+  add_test(NAME camera_package_contract_test
+    COMMAND ${CMAKE_COMMAND}
+      "-DMANAGER_BUILD_DIR=${PROJECT_BINARY_DIR}"
+      "-DINTERFACE_DIR=${camera_interface_DIR}"
+      "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/package_contract"
+      "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+      "-DAMENT_CMAKE_DIR=${ament_cmake_DIR}"
+      "-DPLUGIN_DISCOVERY_DIR=${plugin_discovery_DIR}"
+      "-DPLUGIN_LIBRARY_DIR=$<TARGET_FILE_DIR:plugin_discovery::plugin_discovery>"
+      "-DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
+      "-DTOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/package_contract/run.cmake")
+  set_tests_properties(camera_package_contract_test PROPERTIES TIMEOUT 180)
+endif()

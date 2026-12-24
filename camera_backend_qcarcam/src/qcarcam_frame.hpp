@@ -13,7 +13,8 @@ namespace qrb_camera
 // A view of one QCarCam buffer, built on the stack for one dispatch. Does not own the
 // memory. The reference count is not used: the buffer goes back to the driver when the
 // listeners return (QCarCamStream release queue), whatever acquire_ref() says. This is the
-// original IQ10 behaviour, kept on purpose (see DESIGN.md, known issue 1).
+// original IQ10 behaviour, kept on purpose: consumers that keep a frame after the callback
+// must copy it.
 class QCarCamFrame : public ICameraFrame
 {
 public:

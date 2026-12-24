@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>camera_interface</name>
+  <version>3.0.0</version>
+  <description>Header-only camera domain contract for plugin_discovery. No camera manager, vendor SDK or ROS runtime dependency.</description>
+  <maintainer email="danwa@qti.qualcomm.com">Dan Wang</maintainer>
+  <license>BSD-3-Clause-Clear</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>plugin_discovery</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

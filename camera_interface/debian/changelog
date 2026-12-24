@@ -1,0 +1,6 @@
+ros-jazzy-camera-interface (3.0.0) noble; urgency=high
+
+  * First release: the camera backend interface (camera 1.0) as its own package,
+    exported as camera_interface::camera_interface
+
+ -- Dan Wang <danwa@qti.qualcomm.com>  Tue, 22 Dec 2026 00:00:00 +0000

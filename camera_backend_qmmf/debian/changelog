@@ -1,0 +1,8 @@
+ros-jazzy-camera-backend-qmmf (3.0.0) noble; urgency=high
+
+  * First release: the QMMF camera backend as its own package; replaces
+    ros-jazzy-qrb-camera-backend-qmmf
+  * Convert frame timestamps with CLOCK_MONOTONIC_RAW, the clock of the QMMF
+    frame timestamps, instead of CLOCK_BOOTTIME
+
+ -- Dan Wang <danwa@qti.qualcomm.com>  Tue, 22 Dec 2026 00:00:00 +0000

@@ -1,0 +1,14 @@
+Source: ros-jazzy-camera-interface
+Section: misc
+Priority: optional
+Maintainer: Dan Wang <danwa@qti.qualcomm.com>
+Build-Depends: debhelper-compat(=13), ros-jazzy-ament-cmake, plugin-discovery (>= 0.3.0)
+Homepage: https://github.com/qualcomm-qrb-ros/qrb_ros_camera
+Standards-Version: 3.9.2
+
+Package: ros-jazzy-camera-interface
+Architecture: any
+Depends: ${misc:Depends}, plugin-discovery (>= 0.3.0)
+Description: Qualcomm Robotics Camera backend interface
+ Header-only camera domain interface (ICameraBackend, camera 1.0) shared by
+ the camera manager and the camera backends.
