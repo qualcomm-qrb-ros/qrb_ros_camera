@@ -23,7 +23,7 @@ class QMMFFrame : public ICameraFrame
 
 public:
   QMMFFrame(RemoveFrameCb cb, uint32_t session_id, uint32_t camera_id)
-    : cb_(cb), camera_id_(camera_id), session_id_(session_id){};
+    : cb_(cb), camera_id_(camera_id), session_id_(session_id) {};
   ~QMMFFrame();
 
   virtual uint32_t acquire_ref();
